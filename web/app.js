@@ -4,10 +4,10 @@ const $ = id => document.getElementById(id);
 const viewport = $("viewport");
 const world = $("world");
 const minimap = $("minimap").firstElementChild;
-const SHELL = {w: 224, h: 84}, AGENT = {w: 320, h: 118}, PAD = 24;
+const SHELL = {w: 224, h: 84}, AGENT = {w: 320, h: 118}, CONDUCTOR = {w: 400, h: 146}, PAD = 24;
 const TREE_X_GAP = SHELL.w / 2, TREE_Y_GAP = SHELL.h / 2;
 const CONTROL_STEP = AGENT.w + TREE_X_GAP;
-const cardSize = node => node.kind === "shell" ? SHELL : AGENT;
+const cardSize = node => node.kind === "session" ? CONDUCTOR : node.kind === "shell" ? SHELL : AGENT;
 const sideOf = status => ({failed: -1, success: 1}[status] ?? 0);
 const zoom = {x: 0, y: 0, k: 1};
 const cards = new Map(), frames = new Map(), wires = new Map(), successSpines = new Map();
@@ -15,10 +15,11 @@ let positions = new Map(), custom = {}, nodes = new Map(), groups = new Map(), l
 let bandPlans = new Map();
 let hoveredSection;
 const handlesAt = new Map();
-let state, snapshot, signature, topology, layoutId, selected, drag, timer, request, miniProject, bounds, frameId;
+let state, snapshot, signature, topology, layoutId, selected, drag, request, miniProject, bounds, frameId;
 let scope = "", savedScopes = {}, hiddenNodes = new Set(), collapsed = new Set(), visiblePoints = [];
 let expandedAggregates = new Set();
 let needsLayout = false, didFit = false;
+let autoAlign = read("orchestra.autoAlign") !== false;
 let showShells = read("orchestra.showShells") !== false;
 let groupShells = read("orchestra.groupShells") === true;
 let groupFailures = read("orchestra.groupFailures") === true;
@@ -170,6 +171,7 @@ function restoreScope() {
   collapsed = new Set(saved?.collapsed ?? []);
   expandedAggregates = new Set(saved?.expandedAggregates ?? []);
   positions.clear();
+  bandPlans.clear();
   topology = null;
   selected = null;
   didFit = false;
@@ -261,7 +263,10 @@ function makeGroup(id, group) {
     button.addEventListener("click", toggle);
     handle.append(button);
   } else {
-    button.addEventListener("click", () => select(id));
+    button.classList.add("section-title");
+    handle.addEventListener("click", event => {
+      if (!event.target.closest(".fold,.pin")) select(id);
+    });
     fold.addEventListener("click", toggle);
     handle.append(button, fold, pin);
   }
@@ -273,6 +278,9 @@ function makeWire(id, relation) {
   const path = svg("path", `edge${relation.shell ? " shell-edge" : ""}`);
   const flow = svg("path", "flow");
   flow.setAttribute("pathLength", "100");
+  const tip = svg("path", "arrow-glow");
+  tip.setAttribute("d", "M-12 -6.75 L1.5 0 -12 6.75 -9 0 Z");
+  tip.setAttribute("aria-hidden", "true");
   const gate = svg("g", "flow-gate");
   const stop = svg("path", "stop-sign");
   stop.setAttribute("d", "M-6 -13H6L13 -6V6L6 13H-6L-13 6V-6Z");
@@ -294,7 +302,7 @@ function makeWire(id, relation) {
   }
   item.setAttribute("role", "button");
   item.setAttribute("tabindex", "0");
-  item.append(path, flow, gate, hit);
+  item.append(path, flow, tip, gate, hit);
   item.addEventListener("click", () => select(id));
   item.addEventListener("keydown", event => {
     if (event.key === "Enter" || event.key === " ") {
@@ -303,7 +311,18 @@ function makeWire(id, relation) {
     }
   });
   $("links").append(item);
-  return {item, path, flow, gate, hit};
+  return {item, path, flow, tip, gate, hit};
+}
+
+function positionArrowGlow(path, tip, distance, travel) {
+  const length = path.getTotalLength();
+  if (!length) return;
+  const end = path.getPointAtLength(length);
+  const before = path.getPointAtLength(Math.max(0, length - 2));
+  const angle = Math.atan2(end.y - before.y, end.x - before.x) * 180 / Math.PI;
+  tip.setAttribute("transform", `translate(${end.x} ${end.y}) rotate(${angle})`);
+  if (distance !== undefined) tip.style.setProperty("--tip-delay", .74 * (distance + length) / travel);
+  else tip.style.removeProperty("--tip-delay");
 }
 
 function positionGate({path, flow, gate}) {
@@ -385,33 +404,30 @@ function hiddenForGroups(includeFilters = true) {
 }
 
 function treePlan(id, size, branches) {
-  const stacks = [[], [], []];
-  for (const branch of branches) stacks[branch.side + 1].push(branch.plan);
-  const center = stacks[1];
-  const leftLimit = Math.min(-size.w / 2, ...center.map(plan => plan.left)) - TREE_X_GAP;
-  const rightLimit = Math.max(size.w / 2, ...center.map(plan => plan.right)) + TREE_X_GAP;
-  const offsets = [
-    Math.min(-size.w / 2 - TREE_X_GAP, ...stacks[0].map(plan => leftLimit - plan.right)),
-    0,
-    Math.max(size.w / 2 + TREE_X_GAP, ...stacks[2].map(plan => rightLimit - plan.left)),
-  ];
-  let left = -size.w / 2, right = size.w / 2, bottom = size.h;
-  const children = [];
-  stacks.forEach((stack, index) => {
-    let y = size.h + TREE_Y_GAP;
-    for (const plan of stack) {
-      const x = offsets[index];
-      children.push({plan, x, y});
-      left = Math.min(left, x + plan.left);
-      right = Math.max(right, x + plan.right);
-      bottom = Math.max(bottom, y + plan.bottom);
-      y += plan.bottom + TREE_Y_GAP;
-    }
-  });
-  return {id, size, children, left, right, bottom};
+  const left = [], middle = [], right = [];
+  for (const {side, plan} of branches) {
+    (side < 0 ? left : side > 0 ? right : middle).push(plan);
+  }
+  const span = plans => plans.reduce((width, plan) => width + plan.right - plan.left, 0) +
+    Math.max(0, plans.length - 1) * TREE_X_GAP;
+  const y = (size === CONDUCTOR ? CONDUCTOR.h : size.w ? AGENT.h : 0) + TREE_Y_GAP;
+  function pack(plans, cursor) {
+    return plans.map(plan => {
+      const x = cursor - plan.left;
+      cursor += plan.right - plan.left + TREE_X_GAP;
+      return {plan, x, y};
+    });
+  }
+  const center = middle.length === 1 ? [{plan: middle[0], x: 0, y}] : pack(middle, -span(middle) / 2);
+  const leftLimit = Math.min(-size.w / 2, ...center.map(child => child.x + child.plan.left)) - TREE_X_GAP;
+  const rightLimit = Math.max(size.w / 2, ...center.map(child => child.x + child.plan.right)) + TREE_X_GAP;
+  const children = [...pack(left, leftLimit - span(left)), ...center, ...pack(right, rightLimit)];
+  return {id, size, children, left: Math.min(-size.w / 2, ...children.map(c => c.x + c.plan.left)),
+    right: Math.max(size.w / 2, ...children.map(c => c.x + c.plan.right)),
+    bottom: Math.max(size.h, ...children.map(c => c.y + c.plan.bottom))};
 }
 
-function autoLayout({children, bands}) {
+function autoLayout({children, bands}, preservePositions) {
   const hidden = hiddenForGroups();
   const held = new Set([...groups.values()].filter(g => pinned(g.id)).flatMap(g => g.members));
   const shifts = new Map();
@@ -423,16 +439,33 @@ function autoLayout({children, bands}) {
       shifts.set(id, {x: shift.x + saved.dx, y: shift.y + saved.dy});
     }
   }
+  const previous = positions;
+  const foldedCards = hiddenForGroups(false);
+  const aggregatePositions = new Map();
+  if (preservePositions) {
+    for (const {aggregatePlans} of bandPlans.values()) {
+      for (const {id, entry} of aggregatePlans) {
+        const group = groups.get(id);
+        if (group && !foldedCards.has(group.owner)) {
+          aggregatePositions.set(id, entry);
+        }
+      }
+    }
+  }
   positions = new Map();
   for (const [id, node] of nodes) {
     const saved = custom[id];
     if ((pinned(id) || held.has(id)) && Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) {
       positions.set(id, {x: saved.x, y: saved.y, ...cardSize(node)});
+    } else if (preservePositions && previous.has(id)) {
+      positions.set(id, previous.get(id));
     }
   }
-  const obstacles = [...positions].filter(([id]) => !hidden.has(id)).map(([, rect]) => rect);
+  const obstacles = [...positions].filter(([id]) => preservePositions || !hidden.has(id)).map(([, rect]) => rect);
+  obstacles.push(...aggregatePositions.values());
   function place(id, size, x, y, floor) {
-    if (positions.has(id)) return positions.get(id);
+    const existing = positions.get(id) ?? aggregatePositions.get(id);
+    if (existing) return existing;
     const shift = shifts.get(id) ?? {x: 0, y: 0};
     const rect = {x: x + shift.x, y: Math.max(y + shift.y, floor), ...size};
     let blockers;
@@ -445,7 +478,6 @@ function autoLayout({children, bands}) {
   }
   bandPlans = new Map();
   let bandY = 0;
-  const foldedCards = hiddenForGroups(false);
   for (const {root, group, unlinkedGroup, aggregates} of bands) {
     const saved = custom[group.id];
     const x = Number.isFinite(saved?.sectionX) ? saved.sectionX : 0;
@@ -487,12 +519,8 @@ function autoLayout({children, bands}) {
       const entry = size.w ? place(id, size, cx - size.w / 2, y, floor) : null;
       const childFloor = entry ? entry.y + entry.h + TREE_Y_GAP : floor;
       const contents = entry ? [entry] : [];
-      let stackBottom = childFloor;
       for (const child of plan.children) {
-        if (child.y === size.h + TREE_Y_GAP) stackBottom = childFloor;
-        const rects = placeTree(child.plan, cx + child.x, y + child.y, stackBottom);
-        if (rects.length) stackBottom = Math.max(stackBottom, ...rects.map(rect => rect.y + rect.h + TREE_Y_GAP));
-        contents.push(...rects);
+        contents.push(...placeTree(child.plan, cx + child.x, y + child.y, childFloor));
       }
       if (group?.aggregate) {
         const rect = !folded(id) && union(contents);
@@ -516,7 +544,7 @@ function overlaps(a, b, xGap = 0, yGap = xGap) {
     a.y < b.y + b.h + yGap && a.y + a.h + yGap > b.y;
 }
 
-function refresh() {
+function refresh(forceAlign = false) {
   if (drag) {
     needsLayout = true;
     return;
@@ -524,7 +552,7 @@ function refresh() {
   const model = buildModel();
   const structure = JSON.stringify([[...nodes.values()].map(n => [n.id, n.kind, phase(n)]), [...links.values()]]);
   if (topology !== structure || needsLayout) {
-    autoLayout(model);
+    autoLayout(model, !autoAlign && !forceAlign);
     topology = structure;
     sync(cards, nodes, makeCard);
     sync(frames, groups, makeGroup);
@@ -569,14 +597,14 @@ function route(a, b) {
   const downward = b.y >= a.y, dir = downward ? 1 : -1;
   const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2;
   const y1 = a.y + (downward ? a.h + 3 : -3), y2 = b.y + (downward ? -4 : b.h + 4);
+  if (y2 > y1 + 10) {
+    const start = x1 + Math.max(-a.w * .34, Math.min(a.w * .34, (x2 - x1) / 3));
+    const bend = y1 + (y2 - y1) / 2;
+    return `M${start},${y1} C${start},${bend} ${x2},${bend} ${x2},${y2}`;
+  }
   if (a.x + a.w < b.x || b.x + b.w < a.x) {
     const side = b.x > a.x ? 1 : -1;
     const end = b.x + (side === 1 ? -4 : b.w + 4);
-    if (y2 > y1 + 10) {
-      const shoulder = y1 + Math.min(TREE_Y_GAP / 2, (y2 - y1) / 2);
-      const spine = (a.x + (side === 1 ? a.w : 0) + end) / 2;
-      return `M${x1},${y1} V${shoulder} H${spine} V${b.y + b.h / 2} H${end}`;
-    }
     const start = a.x + (side === 1 ? a.w + 3 : -3);
     const middle = (start + end) / 2;
     return `M${start},${a.y + a.h / 2} C${middle},${a.y + a.h / 2} ${middle},${b.y + b.h / 2} ${end},${b.y + b.h / 2}`;
@@ -605,10 +633,8 @@ function sharedSuccessRoutes(routes) {
     const {from} = branches[0];
     const x = from.x + from.w / 2, y = from.y + from.h + 3;
     const elbow = Math.min(y + TREE_Y_GAP / 2, ...branches.map(({to}) => (y + to.y) / 2));
-    const spine = (from.x + from.w + Math.min(...branches.map(({to}) => to.x - 4))) / 2;
-    const last = Math.max(...branches.map(({to}) => to.y + to.h / 2));
-    const lead = elbow - y + spine - x;
-    const travel = Math.max(...branches.map(({to}) => lead + to.y + to.h / 2 - elbow + to.x - 4 - spine)) + 48;
+    const last = Math.max(...branches.map(({to}) => to.x + to.w / 2));
+    const travel = Math.max(...branches.map(({to}) => to.x + to.w / 2 - x + to.y - 4 - y)) + 48;
     let shared = successSpines.get(owner);
     if (!shared) {
       const item = svg("g", "edge-item success-spine");
@@ -621,15 +647,15 @@ function sharedSuccessRoutes(routes) {
       successSpines.set(owner, shared);
     }
     active.add(owner);
-    const trunk = `M${x},${y} V${elbow} H${spine} V${last}`;
+    const trunk = `M${x},${y} V${elbow} H${last}`;
     shared.path.setAttribute("d", trunk);
     shared.flow.setAttribute("d", trunk);
     shared.item.style.setProperty("--tree-travel", travel);
     for (const {id, to} of branches) {
-      const branchY = to.y + to.h / 2;
+      const branchX = to.x + to.w / 2;
       const route = routes.get(id);
-      route.d = `M${spine},${branchY} H${to.x - 4}`;
-      route.distance = lead + branchY - elbow;
+      route.d = `M${branchX},${elbow} V${to.y - 4}`;
+      route.distance = elbow - y + branchX - x;
       route.travel = travel;
       route.spine = shared;
     }
@@ -656,10 +682,10 @@ function draw() {
     const group = frames.get(id);
     const shut = folded(id);
     group.handle.hidden = obscured;
+    handlesAt.set(id, {x, y});
     if (obscured) return;
     group.handle.toggleAttribute("data-folded", shut);
     box(group.handle, {x, y});
-    handlesAt.set(id, {x, y});
     group.fold.textContent = shut ? "+" : "−";
     group.fold.setAttribute("aria-expanded", String(!shut));
     group.fold.setAttribute("aria-label", `${shut ? "Expand" : "Collapse"} ${groups.get(id).title}`);
@@ -720,8 +746,8 @@ function draw() {
   sharedSuccessRoutes(routes);
   const joins = [];
   for (const [id, {d, distance, travel, spine, revealed}] of routes) {
-    const {path, flow, hit, item} = wires.get(id);
-    if (spine && (revealed || !item.classList.contains("success-branch"))) joins.push({flow, spine});
+    const {path, flow, hit, tip, item} = wires.get(id);
+    if (spine && (revealed || !item.classList.contains("success-branch"))) joins.push({flow, tip, spine});
     item.classList.toggle("success-branch", distance !== undefined);
     if (distance !== undefined) {
       flow.removeAttribute("pathLength");
@@ -732,11 +758,16 @@ function draw() {
     }
     for (const line of [path, flow, hit]) line.setAttribute("d", d);
     if (["waiting", "failed"].includes(item.dataset.phase)) positionGate(wires.get(id));
+    if (["running", "success"].includes(item.dataset.phase)) positionArrowGlow(path, tip, distance, travel);
   }
-  for (const {flow, spine} of joins) {
+  for (const {flow, tip, spine} of joins) {
     const [branch] = flow.getAnimations();
+    const [arrow] = tip.getAnimations();
     const [trunk] = spine.flow.getAnimations();
-    if (branch && trunk?.startTime != null) branch.startTime = trunk.startTime;
+    if (trunk?.startTime != null) {
+      if (branch) branch.startTime = trunk.startTime;
+      if (arrow) arrow.startTime = trunk.startTime;
+    }
   }
   if (hiddenNodes.has(selected) || (links.has(selected) && wires.get(selected).item.style.display === "none") ||
       (groups.get(selected)?.aggregate && !entries.has(selected))) selected = null;
@@ -929,7 +960,8 @@ function updatePin(id, title, pin) {
 
 viewport.addEventListener("pointerdown", event => {
   if (event.button !== 0 || drag || event.target.closest(".pin,.fold,.edge-item,.aggregate-card")) return;
-  const id = event.target.closest("[data-drag]")?.dataset.drag;
+  const handle = event.target.closest("[data-drag]");
+  const id = handle?.dataset.drag;
   if (id && (pinned(id) || [...groups.values()].some(group => pinned(group.id) &&
       group.members.includes(groups.get(id)?.roots[0] ?? id)))) return;
   const members = (groups.get(id)?.members || (id ? [id] : []))
@@ -938,12 +970,15 @@ viewport.addEventListener("pointerdown", event => {
   const sectionControls = groups.has(id) && !plan ? new Set([...groups.values()]
     .filter(group => !group.band && !group.aggregate && group.roots.every(root => groups.get(id).members.includes(root)))
     .map(group => group.id)) : null;
-  drag = {id, pointer: event.pointerId, x: event.clientX, y: event.clientY,
+  const title = handle?.querySelector(".section-title");
+  drag = {id, title, pointer: event.pointerId, x: event.clientX, y: event.clientY,
     vx: zoom.x, vy: zoom.y, plan: plan && {...plan},
     sectionControls, startHandles: sectionControls && new Map([...sectionControls].map(key => [key, handlesAt.get(key)])),
     members: members.map(key => [key, {...positions.get(key)}])};
+  // The title's status badges can be replaced while a pointer interaction is in flight.
+  if (title && event.isTrusted) title.setPointerCapture(event.pointerId);
 });
-window.addEventListener("pointermove", event => {
+function moveDrag(event) {
   if (!drag || drag.pointer !== event.pointerId) return;
   const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 4) return;
@@ -967,19 +1002,25 @@ window.addEventListener("pointermove", event => {
     frameId = null;
     if (drag?.id) draw(); else paintView();
   });
-});
+}
+window.addEventListener("pointermove", moveDrag);
 function endDrag(event) {
   if (!drag || drag.pointer !== event.pointerId) return;
+  const cancelled = event.type !== "pointerup";
+  if (!cancelled && drag.title) moveDrag(event);
   const moved = drag.moved;
+  const sectionClick = drag.title && !moved && !cancelled;
   if (drag.moved) {
-    viewport.addEventListener("click", suppressClick, {capture: true, once: true});
-    setTimeout(() => viewport.removeEventListener("click", suppressClick, true), 0);
+    if (!cancelled) {
+      viewport.addEventListener("click", suppressClick, {capture: true, once: true});
+      setTimeout(() => viewport.removeEventListener("click", suppressClick, true), 0);
+    }
     if (drag.id) {
       const moving = new Set(drag.members.map(([id]) => id));
       const sectionMove = drag.plan || drag.sectionShift;
       const others = [...positions].filter(([id]) => !moving.has(id) &&
-        (pinned(id) || heldInGroup(id) || (!sectionMove && !hiddenNodes.has(id)))).map(([, p]) => p);
-      if (event.type === "pointercancel" || drag.members.some(([id]) =>
+        (!autoAlign || pinned(id) || heldInGroup(id) || (!sectionMove && !hiddenNodes.has(id)))).map(([, p]) => p);
+      if (cancelled || drag.members.some(([id]) =>
         !hiddenNodes.has(id) && others.some(other => overlaps(positions.get(id), other, 8)))) {
         for (const [id, rect] of drag.members) positions.set(id, rect);
         if (drag.plan) Object.assign(bandPlans.get(drag.id), drag.plan);
@@ -1008,11 +1049,18 @@ function endDrag(event) {
   }
   drag = null;
   viewport.classList.remove("dragging");
-  if (needsLayout) refresh(); else if (moved) draw();
+  if (needsLayout && sectionClick) {
+    // Let the browser dispatch click before a pending refresh replaces the pressed badge.
+    setTimeout(() => { if (needsLayout) refresh(); }, 0);
+  } else if (needsLayout) refresh();
+  else if (moved) draw();
 }
 function suppressClick(event) { event.stopPropagation(); }
 window.addEventListener("pointerup", endDrag);
 window.addEventListener("pointercancel", endDrag);
+viewport.addEventListener("lostpointercapture", event => {
+  if (event.target === drag?.title) endDrag(event);
+});
 viewport.addEventListener("wheel", event => {
   event.preventDefault();
   if (drag) return;
@@ -1037,10 +1085,26 @@ $("layout").onclick = () => {
   for (const id of Object.keys(custom)) if (!pinned(id) && !held.has(id)) delete custom[id];
   persist();
   needsLayout = true;
-  refresh();
+  refresh(true);
   fit();
 };
 $("clear").onclick = () => select(null);
+const alignmentControls = [$("auto-align"), $("settings-auto-align")];
+function syncAlignmentControls() {
+  for (const input of alignmentControls) input.checked = autoAlign;
+}
+syncAlignmentControls();
+for (const input of alignmentControls) {
+  input.onchange = () => {
+    autoAlign = input.checked;
+    syncAlignmentControls();
+    save("orchestra.autoAlign", autoAlign);
+    if (autoAlign && state) {
+      needsLayout = true;
+      refresh();
+    }
+  };
+}
 $("show-shells").checked = showShells;
 $("group-shells").checked = groupShells;
 $("group-failures").checked = groupFailures;
@@ -1193,8 +1257,21 @@ $("scope").onchange = () => {
   applyScope();
 };
 
+const pollInterval = 1000;
+const countdown = $("refresh-countdown");
+let pollTimer, countdownTimer, nextPoll;
+function showCountdown() {
+  clearTimeout(countdownTimer);
+  const remaining = nextPoll == null ? 0 : nextPoll - performance.now();
+  const label = document.hidden ? "Refresh paused" : remaining > 0 ?
+    `Next refresh in ${(Math.ceil(remaining / 100) / 10).toFixed(1)}s` : "Refreshing…";
+  if (countdown.textContent !== label) countdown.textContent = label;
+  if (!document.hidden && remaining > 0) countdownTimer = setTimeout(showCountdown, Math.min(100, remaining));
+}
 async function update() {
   if (document.hidden || request) return;
+  nextPoll = null;
+  showCountdown();
   request = new AbortController();
   const deadline = setTimeout(() => request?.abort(), 2500);
   try {
@@ -1228,13 +1305,20 @@ async function update() {
   } finally {
     clearTimeout(deadline);
     request = null;
-    if (!document.hidden) timer = setTimeout(update, 1000);
+    if (!document.hidden) {
+      nextPoll = performance.now() + pollInterval;
+      pollTimer = setTimeout(update, pollInterval);
+    }
+    showCountdown();
   }
 }
 document.addEventListener("visibilitychange", () => {
-  clearTimeout(timer);
+  clearTimeout(pollTimer);
+  nextPoll = null;
   applyMotion();
   if (document.hidden) request?.abort();
   else update();
+  showCountdown();
 });
+showCountdown();
 update();

@@ -32,8 +32,10 @@ If the start is outside the tail window, an unmatched end does not invent a
 command card. The bounded command inventory prioritizes keeping active work.
 
 The browser lays out the graph top-to-bottom. Group borders surround linked
-subagents and their observed work; unlinked roots get a separate area, not a
-made-up arrow from the session. Status updates reuse existing cards; drag and
+subagents and their observed work. A task recovered by an exact dispatch match
+uses the recorded caller, even if the dispatch is outside the live window.
+Unlinked roots get a separate area, not a made-up arrow from the session.
+Status updates reuse existing cards; drag and
 pin changes are local to the browser. The lines show recorded ownership even
 when the motion cue is paused. They never claim a context transfer.
 
@@ -65,7 +67,7 @@ description exactly matches the `task` tool's recorded description on the
 same tool call. It does not derive titles from prompts or agent names.
 
 On late attachment, if the live window observes any agents, the viewer scans
-at most another 16 MiB per session, newest first, up to 1 MiB per poll. It can
+at most another 192 MiB per session, newest first, up to 8 MiB per poll. It can
 recover recorded names by exact agent ID and titles by the same tool-call
 match. An older matched start from the same recorded interaction as an observed
 task may appear as **Historical**, without a live activity entry or inferred

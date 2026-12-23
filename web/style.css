@@ -96,6 +96,19 @@ marker path { fill: var(--phase-color, var(--wire)); }
   stroke-dasharray: 13 187; filter: drop-shadow(0 0 4px var(--phase-color));
 }
 [data-phase="success"] .flow { animation: deliver var(--victory-cycle) linear infinite; }
+.arrow-glow { opacity: 0; pointer-events: none; fill: var(--flow-core); }
+[data-phase="running"] > .arrow-glow {
+  filter: drop-shadow(0 0 4px var(--state-running));
+  animation: light-arrow 1.4s linear .87s infinite;
+}
+[data-phase="success"] > .arrow-glow {
+  filter: drop-shadow(0 0 5px var(--state-success));
+  animation: light-arrow var(--victory-cycle) linear calc(var(--victory-cycle) * var(--tip-delay, .58)) infinite;
+}
+@keyframes light-arrow {
+  0%, 15%, 100% { opacity: 0; }
+  3%, 8% { opacity: 1; }
+}
 .success-spine { pointer-events: none; }
 :is(.success-spine, .success-branch)[data-phase="success"] .flow {
   stroke-dasharray: 24 var(--tree-travel);
@@ -137,6 +150,9 @@ marker path { fill: var(--phase-color, var(--wire)); }
   40%, 45% { stroke-width: 6; }
 }
 .paused .edge-item .flow { animation: none; visibility: hidden; }
+.paused .arrow-glow,
+[data-no-motion~="success"] .edge-item[data-phase="success"] > .arrow-glow,
+[data-no-motion~="running"] .edge-item[data-phase="running"] > .arrow-glow { animation: none; }
 .paused .stop-sign { animation: none; }
 [data-no-motion~="running"] .edge-item[data-phase="running"] .flow,
 [data-no-motion~="success"] .edge-item[data-phase="success"] .flow,
@@ -177,12 +193,15 @@ marker path { fill: var(--phase-color, var(--wire)); }
 .aggregate-label strong, .aggregate-label small { display: block; overflow: hidden; text-overflow: ellipsis; }
 .aggregate-label small { color: var(--muted); font: 11px var(--mono); }
 .aggregate-toggle { color: var(--aggregate-color); font: 700 20px var(--mono); text-align: center; }
-.group-label { position: absolute; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.group-label button:first-child { color: var(--agent); font: 700 10px var(--mono); cursor: grab; padding: 5px; }
-.group-label button:first-child:not(.band-header) {
+.group-label { position: absolute; display: flex; align-items: center; gap: 4px; white-space: nowrap;
+  cursor: grab; user-select: none; }
+.group-label:is(:hover, :focus-within) { z-index: 1; }
+.group-label .section-title { color: var(--agent); font: 700 10px var(--mono); cursor: inherit;
+  min-height: 28px; padding: 4px 8px; }
+.group-label .section-title:not(.band-header) {
   max-width: 290px; overflow: hidden; text-overflow: ellipsis; }
-.group-label[data-folded] { border: 1px dashed var(--border); background: var(--group); border-radius: 8px; padding: 4px; }
-.group-label .fold, .group-label .pin { padding: 2px 4px; color: var(--agent); }
+.group-label[data-folded] { border: 1px dashed var(--border); background: var(--group); border-radius: 8px; padding: 1px 4px; }
+.group-label .fold, .group-label .pin { min-width: 24px; min-height: 24px; padding: 2px 4px; color: var(--agent); }
 .group-label .band-header { display: flex; align-items: center; gap: 5px; color: var(--role-conductor); }
 .band-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .band-count { color: var(--phase-color); }
@@ -198,10 +217,12 @@ marker path { fill: var(--phase-color, var(--wire)); }
 .card[data-kind="session"], .role-conductor { --role-color: var(--role-conductor); }
 .card[data-kind="agent"], .role-agent { --role-color: var(--role-agent); }
 .card[data-kind="shell"], .role-shell { --role-color: var(--role-shell); }
-.card[data-kind="session"] { border-top: 5px solid var(--role-conductor); }
 .card:not([data-kind="shell"]) { grid-template-columns: 48px minmax(0, 1fr) auto; }
 .card:not([data-kind="shell"]) .glyph { width: 44px; height: 44px; font-size: 30px; }
 .card:not([data-kind="shell"]) .node-title { font-size: 19px; }
+.card[data-kind="session"] { border-top: 5px solid var(--role-conductor); grid-template-columns: 58px minmax(0, 1fr) auto; }
+.card[data-kind="session"] .node-title { font-size: 23px; }
+.card[data-kind="session"] .glyph { width: 52px; height: 52px; font-size: 34px; }
 .card[data-kind="shell"] { grid-template-columns: 29px minmax(0, 1fr) auto;
   gap: 6px; padding: 7px; border-radius: 6px; background: var(--panel); }
 .card[data-kind="shell"] .glyph { width: 28px; height: 27px; border-radius: 4px; }
@@ -283,7 +304,11 @@ body.inspector-resizing, body.inspector-resizing * { cursor: col-resize !importa
 #activity { margin: 0; padding: 0 16px; list-style: none; overflow: auto; flex: 1 1 0; }
 #activity li { border-bottom: 1px solid var(--line); padding: 8px 0; }
 #activity small { display: block; font-family: var(--mono); margin-top: 3px; }
-footer { border-top: 1px solid var(--line); letter-spacing: .045em; padding-block: 8px; }
+footer { border-top: 1px solid var(--line); letter-spacing: .045em; padding-block: 8px; flex-wrap: wrap; gap: 5px 16px; }
+footer .refresh-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
+footer .refresh-controls label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+footer .refresh-controls input { margin: 0; }
+#refresh-countdown { min-width: 20ch; font-variant-numeric: tabular-nums; }
 @media (max-width: 1050px) {
   .legend { top: 79px; left: 16px; right: 14px; }
 }

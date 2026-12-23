@@ -21,8 +21,8 @@ MAX_COMMANDS = 100
 MAX_SESSIONS = 4
 MAX_TRACKED_CALLS = 256
 MAX_WORKSPACE = 16 * 1024
-NAME_LOOKBACK = 16 * 1024 * 1024
-NAME_CHUNK = 1024 * 1024
+NAME_LOOKBACK = 192 * 1024 * 1024
+NAME_CHUNK = 8 * 1024 * 1024
 LIFECYCLE_RECORD = re.compile(rb'"type"\s*:\s*"subagent\.(?:started|completed|failed|cancelled)"')
 TASK_TOOL_RECORD = re.compile(rb'"toolName"\s*:\s*"(?:functions\.)?task"')
 ID = re.compile(r"[A-Za-z0-9_-]{1,120}", re.ASCII)
@@ -269,7 +269,7 @@ class EventView:
             mapping.pop(next(iter(mapping)))
         mapping[key] = value
 
-    def task_metadata(self, kind, data, agent, *, historical=False):
+    def task_metadata(self, kind, data, agent, *, when=None, root_dispatch=False, historical=False):
         call = identifier(data.get("toolCallId"))
         if not call:
             return
@@ -282,14 +282,14 @@ class EventView:
             if not isinstance(title, str) or not 0 < len(title) <= 512:
                 return
             if not historical or call not in self.task_dispatches:
-                self.remember(self.task_dispatches, call, title)
+                self.remember(self.task_dispatches, call, (title, 0 if root_dispatch else agent))
         elif kind == "subagent.started" and agent:
             interaction = identifier(data.get("interactionId"))
             title = data.get("agentDescription")
             if not interaction or not isinstance(title, str) or not 0 < len(title) <= 512:
                 return
             if not historical or call not in self.task_starts:
-                self.remember(self.task_starts, call, (agent, interaction, title, historical))
+                self.remember(self.task_starts, call, (agent, interaction, title, historical, when))
         elif kind in AGENT_EVENTS and agent:
             correlation = (call, agent)
             if not historical or correlation not in self.task_outcomes:
@@ -304,8 +304,9 @@ class EventView:
         started = self.task_starts.get(call)
         if not started:
             return
-        agent, interaction, title, historical = started
-        if self.task_dispatches.get(call) != title or not (label := display_name(title)):
+        agent, interaction, title, historical, start_time = started
+        dispatched = self.task_dispatches.get(call)
+        if not dispatched or dispatched[0] != title or not (label := display_name(title)):
             return
         existing = self.task_titles.get(agent)
         if existing and historical:
@@ -315,7 +316,7 @@ class EventView:
         else:
             self.task_sequence += 1
             key = self.task_sequence
-        self.remember(self.task_titles, agent, (label, interaction, historical, key, call))
+        self.remember(self.task_titles, agent, (label, interaction, historical, key, call, dispatched[1], start_time))
 
     def wait_event(self, kind, data, owner, when):
         call = identifier(data.get("toolCallId"))
@@ -371,7 +372,8 @@ class EventView:
                                                 "session.resume", "session.shutdown", "session.end",
                                                 "permission.requested", "permission.completed", "abort"}:
             return
-        self.task_metadata(kind, data, agent)
+        self.task_metadata(kind, data, agent, when=when,
+                           root_dispatch=event.get("agentId") is None and data.get("agentId") is None)
         name = recorded_agent_name(data)
         if agent:
             if agent not in self.agents and len(self.agents) >= MAX_NODES:
@@ -458,33 +460,46 @@ class EventView:
             if call:
                 calls[call] = label
         nodes = []
-        task_interactions = set()
+        task_interactions = {self.task_titles[agent][1] for agent in self.agents if agent in self.task_titles}
+        if not task_interactions:
+            latest = max((task for task in self.task_titles.values() if task[2]),
+                         key=lambda task: task[6] or "", default=None)
+            if latest:
+                task_interactions.add(latest[1])
+        historical = [(agent, task) for agent, task in self.task_titles.items()
+                      if agent not in self.agents and task[2] and task[1] in task_interactions]
+        room = MAX_NODES - len(self.agents)
+        keys = {agent: node["key"] for agent, node in self.agents.items()}
+        keys.update((agent, task[3]) for agent, task in historical[:room])
+
+        def dispatch_parent(agent, owner):
+            return 0 if owner == 0 else keys.get(owner) if owner != agent else None
+
         for agent, node in self.agents.items():
-            parent = self.agents.get(node["parent"])
-            linked = parent["key"] if parent else node.get("dispatchParent") if node["parent"] is None else None
+            task = self.task_titles.get(agent)
+            if node["parent"] is not None:
+                linked = keys.get(node["parent"])
+            elif "dispatchParent" in node:
+                linked = node["dispatchParent"]
+            else:
+                linked = dispatch_parent(agent, task[5]) if task else None
             public = {**{k: v for k, v in node.items() if k != "dispatchParent"},
                       "parent": linked, "attention": owners.get(node["key"])}
-            if task := self.task_titles.get(agent):
+            if task:
                 public["name"] = task[0]
-                task_interactions.add(task[1])
             elif "name" not in public and agent in self.older_names:
                 public["name"] = self.older_names[agent]
             nodes.append(public)
-        omitted = self.omitted
-        for agent, (title, interaction, historical, key, call) in self.task_titles.items():
-            if agent not in self.agents and historical and interaction in task_interactions:
-                if len(nodes) == MAX_NODES:
-                    omitted = True
-                    break
-                status = self.task_outcomes.get((call, agent), "outcome unknown").lower()
-                nodes.append({"key": key, "name": title, "parent": None, "attention": None,
-                              "lastActivity": None, "status": f"Historical · {status}"})
+        for agent, (title, _, _, key, call, owner, _) in historical[:room]:
+            status = self.task_outcomes.get((call, agent), "outcome unknown").lower()
+            nodes.append({"key": key, "name": title, "parent": dispatch_parent(agent, owner), "attention": None,
+                          "lastActivity": None, "status": f"Historical · {status}"})
         commands = [{**cmd, "attention": calls.get(call)} for call, cmd in self.commands.items()]
         return {"root": self.root, "rootName": self.root_name, "rootAttention": owners.get(0),
                 "sessionName": self.session_name, "nodes": nodes, "commands": commands,
                 "layoutId": self.layout_id, "recent": [
                     {k: v for k, v in row.items() if k != "_key"} for row in reversed(self.recent)],
-                "nodeLimitReached": omitted, "commandLimitReached": self.commands_omitted}
+                "nodeLimitReached": self.omitted or len(historical) > room, "commandLimitReached": self.commands_omitted}
 
 
 class Tail:
@@ -498,7 +513,7 @@ class Tail:
         self.partial = b""
         self.discard = False
         self.limited = False
-        self.name_position = self.name_floor = 0
+        self.name_position = self.name_floor = self.name_anchor = 0
         self.name_partial = None
         self.view = EventView(shell_labels=self.shell_labels)
         self.checked = float("-inf")
@@ -534,7 +549,7 @@ class Tail:
                 self.partial = b""
                 self.discard = False
                 self.limited = False
-                self.name_position = self.name_floor = 0
+                self.name_position = self.name_floor = self.name_anchor = 0
                 self.name_partial = None
                 self.view = EventView(shell_labels=self.shell_labels)
             if stat.st_size - self.position > WINDOW:
@@ -542,16 +557,17 @@ class Tail:
                 self.partial = b""
                 self.discard = True
                 self.limited = True
-                self.name_position = self.position
-                self.name_floor = max(0, self.position - NAME_LOOKBACK)
-                self.name_partial = None
-                self.view.older_names.clear()
+                if self.name_position <= self.name_floor:
+                    self.name_floor = max(self.name_anchor, self.position - NAME_LOOKBACK)
+                    self.name_position = self.name_anchor = self.position
+                    self.name_partial = None
             stream.seek(self.position)
             block = stream.read(min(CHUNK, max(0, stat.st_size - self.position)))
             self.position += len(block)
             self.consume(block)
             self.read_older_metadata(stream)
-        return "Catching up" if self.position < stat.st_size else "Watching"
+        reading_names = self.name_position > self.name_floor
+        return "Catching up" if self.position < stat.st_size or reading_names else "Watching"
 
     def consume(self, block):
         *lines, remainder = block.split(b"\n")
@@ -575,7 +591,7 @@ class Tail:
     def read_older_metadata(self, stream):
         names = self.view.older_names
         agents = self.view.agents
-        if self.name_position <= self.name_floor or not agents:
+        if self.name_position <= self.name_floor:
             return
         start = max(self.name_floor, self.name_position - NAME_CHUNK)
         stream.seek(start)
@@ -608,7 +624,8 @@ class Tail:
             except (ValueError, RecursionError, AttributeError):
                 continue
             agent = agent_identity(event, data)
-            self.view.task_metadata(kind, data, agent, historical=True)
+            self.view.task_metadata(kind, data, agent, historical=True, when=timestamp(event.get("timestamp")),
+                                    root_dispatch=event.get("agentId") is None and data.get("agentId") is None)
             if kind not in AGENT_EVENTS:
                 continue
             name = recorded_agent_name(data)

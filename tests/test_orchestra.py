@@ -256,7 +256,9 @@ class TailTests(unittest.TestCase):
                                           ("older", "cohort", "Design the build"),
                                           ("finished", "cohort", "Prepare the build"),
                                           ("unrelated", "other", "Other work")):
-            self.append(event("tool.execution_start", data={"toolCallId": agent, "toolName": "functions.task",
+            owner = {"agentId": "live"} if agent == "older" else {}
+            self.append(event("tool.execution_start", **owner, data={"toolCallId": agent,
+                              "toolName": "functions.task",
                               "arguments": {"description": title, "prompt": "private-prompt"}}))
             self.append(event("subagent.started", agentId=agent, data={
                 "toolCallId": agent, "interactionId": interaction, "agentDescription": title,
@@ -271,9 +273,9 @@ class TailTests(unittest.TestCase):
             self.tail.read()
         snapshot = self.tail.view.snapshot()
         self.assertEqual([(n["name"], n["status"], n["parent"]) for n in snapshot["nodes"]],
-                         [("Check the build", "Completed", None),
-                          ("Prepare the build", "Historical · completed", None),
-                          ("Design the build", "Historical · outcome unknown", None)])
+                         [("Check the build", "Completed", 0),
+                          ("Prepare the build", "Historical · completed", 0),
+                          ("Design the build", "Historical · outcome unknown", 1)])
         self.assertEqual([r["outcome"] for r in snapshot["recent"]], ["Completed"])
         self.assertNotIn("private-prompt", json.dumps(snapshot))
 
@@ -282,6 +284,28 @@ class TailTests(unittest.TestCase):
         self.assertEqual([(n["name"], n["status"]) for n in self.tail.view.snapshot()["nodes"]],
                          [("Check the build", "Completed"), ("Design the build", "Running"),
                           ("Prepare the build", "Historical · completed")])
+
+    def test_hot_log_does_not_restart_the_in_progress_metadata_scan(self):
+        self.append(event("subagent.started", agentId="agent", data={"agentDisplayName": "Rehearsal scout"}))
+        with patch("orchestra.WINDOW", 256), patch("orchestra.NAME_CHUNK", 128):
+            for _ in range(10):
+                self.append(b" " * 750 + b"\n" + event("assistant.turn_start", agentId="agent"))
+                self.tail.read()
+        self.assertEqual(self.tail.view.snapshot()["nodes"][0]["name"], "Rehearsal scout")
+
+    def test_late_attach_can_recover_the_latest_confirmed_cohort_without_live_agent_rows(self):
+        for agent, second in (("earlier", "01"), ("later", "02")):
+            title = f"Demo {agent}"
+            self.append(event("tool.execution_start", data={"toolCallId": agent, "toolName": "task",
+                              "arguments": {"description": title}}))
+            self.append(event("subagent.started", agentId=agent, timestamp=f"2026-01-01T10:00:{second}Z",
+                              data={"toolCallId": agent, "interactionId": agent, "agentDescription": title}))
+        self.append(b" " * WINDOW + b"\n" + event("assistant.turn_start"))
+        for _ in range(10):
+            self.tail.read()
+        nodes = self.tail.view.snapshot()["nodes"]
+        self.assertEqual([(n["name"], n["parent"], n["status"]) for n in nodes],
+                         [("Demo later", 0, "Historical · outcome unknown")])
 
     def test_truncation_resets_state_and_does_not_write_to_log(self):
         self.append(event("subagent.completed", agentId="test"))

@@ -29,12 +29,13 @@
         </fieldset>
       </details>
       <details class="motion-settings">
-        <summary>Card groups</summary>
+        <summary>Canvas settings</summary>
         <fieldset>
-          <legend>Card visibility and grouping</legend>
+          <legend>Card visibility and layout</legend>
           <label><input id="show-shells" type="checkbox" checked> Show shell cards</label>
           <label><input id="group-shells" type="checkbox"> Group shells by owner</label>
           <label><input id="group-failures" type="checkbox"> Group failures by owner</label>
+          <label><input id="settings-auto-align" type="checkbox" checked> Auto align on refresh</label>
         </fieldset>
       </details>
       <button id="theme" type="button" role="switch" aria-label="Harbor Daylight" aria-checked="false" title="Switch to Harbor Daylight">
@@ -99,6 +100,15 @@
       <ol id="activity"></ol>
     </aside>
   </main>
-  <footer><span>PASSIVE · READ ONLY</span><span>Motion illustrates status, not real retries or traffic. Answer requests in the Agency console.</span></footer>
+  <footer>
+    <span>PASSIVE · READ ONLY</span>
+    <div class="refresh-controls">
+      <span id="refresh-countdown" role="timer">Refreshing…</span>
+      <label title="Keep existing card positions when off. Live updates continue.">
+        <input id="auto-align" type="checkbox" checked> Auto align on refresh
+      </label>
+    </div>
+    <span>Motion illustrates status, not real retries or traffic. Answer requests in the Agency console.</span>
+  </footer>
 </body>
 </html>

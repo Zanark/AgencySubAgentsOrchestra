@@ -45,20 +45,25 @@ a failed shell, and a console approval. The second band is independent.*
 Select a card or arrow for evidence. Drag the divider to widen the Inspector.
 For a busy canvas, collapse groups, choose a conductor, or pause animation.
 
-The canvas grows down from the conductor. Each owner's failed children sit
-to its left, live and unconfirmed children sit below it, and successful
-children sit to its right. The auto layout leaves at least half a shell card
+The canvas grows down from the conductor. Siblings fan out on the same row
+below their owner, with failed cards to the left, live and unconfirmed cards
+in the middle, and successful cards to the right. The auto layout leaves at least half a shell card
 of horizontal and vertical clearance along their respective axes; deeper
 branches may need more room. There are no lane headings.
 When an owner has several visible successful shells, one green connector
 leaves the owner and the pulse splits at the branches. Each branch still
 opens its own relationship in the Inspector.
-Shell cards are compact; conductor and subagent cards occupy about twice
-the area. A pinned card stays put. Auto layout reserves that space rather
+Shell cards are compact, agents are larger, and the conductor has the
+largest card. A pinned card stays put. Auto layout reserves that space rather
 than drawing over it; unpinned drags can reset when the tree reflows.
 Moving a section by its header is different: its placement persists within
 that viewer across reflows and page reloads. Hover or hold the header to
 highlight its bounds and member cards.
+
+The footer counts down to the next data refresh. Turn off **Auto align on
+refresh** in the footer or **Canvas settings** to keep existing cards where
+they are while new events and cards still arrive. **Auto layout** arranges
+the graph on demand, and turning automatic alignment back on resumes reflow.
 
 ![Harbor Daylight execution map with failed, active and successful lanes and a timeline with named tasks and outcomes](../../media/status-lanes-harbor-daylight.png)
 
