@@ -20,3 +20,6 @@ Completion evidence:
 
 Completion log:
 - 2026-12-23: Replaced uniform glowing arrows with evidence-backed state cues.
+- 2026-12-23: Reworked the cues after visual feedback: success reaches its
+  destination and celebrates, failure rebounds from a stop sign, and approval
+  waits at a pause gate with an explicit console instruction.

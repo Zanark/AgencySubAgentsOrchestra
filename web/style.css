@@ -8,6 +8,7 @@
   --role-conductor: #f7d976; --role-agent: #cdb3ff; --role-shell: #78e2fa;
   --state-running: #39e7fa; --state-success: #79ed96; --state-failed: #ff8293;
   --state-waiting: #ffd166; --state-quiet: #9daeb0;
+  --victory-cycle: 3.4s; --blocked-cycle: 3.1s; --hold-cycle: 4.2s;
   --mono: ui-monospace, Consolas, monospace;
   font: 14px/1.45 system-ui, sans-serif;
 }
@@ -91,11 +92,44 @@ marker path { fill: var(--phase-color, var(--wire)); }
 [data-phase="running"] .flow { visibility: visible; stroke: var(--flow-core); stroke-dasharray: 18 32;
   filter: drop-shadow(0 0 2px var(--state-running)) drop-shadow(0 0 5px var(--flow-halo));
   animation: flow 1.4s linear infinite; }
-.flow[data-arrival] { visibility: visible; stroke: var(--phase-color); stroke-dasharray: 20 180;
-  filter: drop-shadow(0 0 4px var(--phase-color)); animation: arrival .9s linear both; }
+.edge-item:is([data-phase="success"], [data-phase="failed"], [data-phase="waiting"]) .flow {
+  visibility: visible; stroke: var(--phase-color); stroke-width: 6;
+  stroke-dasharray: 13 187; filter: drop-shadow(0 0 4px var(--phase-color));
+}
+[data-phase="success"] .flow { animation: deliver var(--victory-cycle) linear infinite; }
+[data-phase="failed"] .flow { animation: rebound var(--blocked-cycle) cubic-bezier(.3, 0, .35, 1) infinite; }
+[data-phase="waiting"] .flow { animation: queue-at-gate var(--hold-cycle) linear infinite; }
 @keyframes flow { to { stroke-dashoffset: -50; } }
-@keyframes arrival { from { stroke-dashoffset: 20; } to { stroke-dashoffset: -100; } }
+@keyframes deliver {
+  0%, 62% { opacity: 1; }
+  0% { stroke-dashoffset: 13; }
+  62% { stroke-dashoffset: -94; }
+  70%, 100% { stroke-dashoffset: -105; opacity: 0; }
+}
+@keyframes rebound {
+  0% { stroke-dashoffset: 13; opacity: 0; }
+  8%, 59% { opacity: 1; }
+  38%, 44% { stroke-dashoffset: var(--gate-offset, -64); }
+  64%, 100% { stroke-dashoffset: 13; opacity: 0; }
+}
+@keyframes queue-at-gate {
+  0% { stroke-dashoffset: 13; opacity: 0; }
+  8%, 80% { opacity: 1; }
+  35%, 100% { stroke-dashoffset: var(--gate-offset, -64); }
+  94%, 100% { opacity: 0; }
+}
+.flow-gate, .flow-gate > * { display: none; }
+[data-phase="failed"] :is(.flow-gate, .stop-sign, .stop-cross),
+[data-phase="waiting"] :is(.flow-gate, .wait-sign, .wait-bars) { display: inline; }
+.stop-sign, .wait-sign { fill: var(--canvas); stroke: var(--phase-color); stroke-width: 3; }
+.stop-sign { animation: hit-stop var(--blocked-cycle) linear infinite; }
+.stop-cross, .wait-bars { fill: none; stroke: var(--phase-color); stroke-width: 3.5; stroke-linecap: round; }
+@keyframes hit-stop {
+  0%, 32%, 53%, 100% { stroke-width: 3; }
+  40%, 45% { stroke-width: 6; }
+}
 .paused .edge-item .flow { animation: none; visibility: hidden; }
+.paused .stop-sign { animation: none; }
 .frame { position: absolute; background: var(--group); border: 1px dashed var(--border);
   border-radius: 15px; pointer-events: none; }
 .frame[data-unlinked] { background: transparent; border-color: var(--line); }
@@ -118,12 +152,27 @@ marker path { fill: var(--phase-color, var(--wire)); }
 .card[data-kind="shell"], .role-shell { --role-color: var(--role-shell); }
 .card[data-kind="session"] { border-top: 5px solid var(--role-conductor); }
 .card[data-phase="running"] { box-shadow: 0 0 12px color-mix(in srgb, var(--phase-color) 45%, transparent); }
-.card[data-phase="waiting"]::after { content: ""; position: absolute; inset: -5px; pointer-events: none;
-  border: 2px solid var(--phase-color); border-radius: 14px; opacity: .8;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--phase-color) 50%, transparent);
-  animation: attention 2.6s ease-in-out infinite alternate; }
-@keyframes attention { from { opacity: .24; } to { opacity: .9; } }
-.paused .card[data-phase="waiting"]::after { animation: none; opacity: .7; }
+.card:is([data-phase="failed"], [data-phase="waiting"]) { border-left-width: 9px; }
+.outcome-badge { display: none; position: absolute; z-index: 1; top: -11px; right: 10px;
+  width: 26px; height: 24px; place-content: center; pointer-events: none; border-radius: 5px;
+  color: var(--canvas); background: var(--phase-color); font: 800 17px/1 var(--mono); }
+.card:is([data-phase="success"], [data-phase="failed"], [data-phase="waiting"]) .outcome-badge { display: grid; }
+.card[data-phase="failed"] .outcome-badge { clip-path: polygon(29% 0, 71% 0, 100% 29%, 100% 71%,
+  71% 100%, 29% 100%, 0 71%, 0 29%); }
+.card[data-phase="waiting"] .node-status { color: var(--canvas); background: var(--phase-color);
+  display: inline-block; max-width: 100%; padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+.success-burst { display: none; position: absolute; z-index: 2; top: -17px; right: 12px;
+  color: var(--phase-color); font-size: 25px; line-height: 1; pointer-events: none; }
+.success-burst::before, .success-burst::after { content: "✦"; position: absolute; font-size: 15px; }
+.success-burst::before { left: -15px; top: 7px; }
+.success-burst::after { right: -14px; top: 12px; }
+.card[data-phase="success"] .success-burst { display: block; animation: celebrate var(--victory-cycle) ease-out infinite; }
+@keyframes celebrate {
+  0%, 58% { transform: translateY(3px) scale(.5); opacity: 0; }
+  71% { transform: translateY(-17px) scale(1.35); opacity: 1; }
+  87%, 100% { transform: translateY(-25px) scale(.9); opacity: 0; }
+}
+.paused .card[data-phase="success"] .success-burst { display: none; }
 .card button:first-of-type, .card button:first-of-type:hover { background: none; border: 0;
   padding: 0; text-align: left; cursor: grab; white-space: normal; min-width: 0; }
 .card[aria-current="true"], .group-label button[aria-pressed="true"] { border-color: var(--agent);

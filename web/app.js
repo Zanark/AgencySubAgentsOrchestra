@@ -177,9 +177,13 @@ function makeCard(id, node) {
   button.append(role, title, status);
   button.addEventListener("click", () => select(id));
   const pin = pinButton(id);
-  card.append(icon, button, pin);
+  const badge = el("span", undefined, "outcome-badge");
+  const burst = el("span", "✦", "success-burst");
+  badge.setAttribute("aria-hidden", "true");
+  burst.setAttribute("aria-hidden", "true");
+  card.append(icon, button, pin, badge, burst);
   $("nodes").append(card);
-  return {card, pin, role, title, status};
+  return {card, pin, role, title, status, badge};
 }
 function makeGroup(id, group) {
   const outline = el("div", undefined, "frame");
@@ -209,14 +213,22 @@ function makeWire(id, relation) {
   const path = svg("path", `edge${relation.shell ? " shell-edge" : ""}`);
   const flow = svg("path", "flow");
   flow.setAttribute("pathLength", "100");
-  flow.addEventListener("animationend", event => {
-    if (event.animationName === "arrival") delete flow.dataset.arrival;
-  });
+  const gate = svg("g", "flow-gate");
+  const stop = svg("path", "stop-sign");
+  stop.setAttribute("d", "M-6 -13H6L13 -6V6L6 13H-6L-13 6V-6Z");
+  const cross = svg("path", "stop-cross");
+  cross.setAttribute("d", "M-4 -4L4 4M4 -4L-4 4");
+  const wait = svg("circle", "wait-sign");
+  wait.setAttribute("r", "12");
+  const pause = svg("path", "wait-bars");
+  pause.setAttribute("d", "M-3 -5V5M3 -5V5");
+  gate.append(stop, cross, wait, pause);
+  gate.setAttribute("aria-hidden", "true");
   const hit = svg("path", "edge-hit");
   const item = svg("g", "edge-item");
   item.setAttribute("role", "button");
   item.setAttribute("tabindex", "0");
-  item.append(path, flow, hit);
+  item.append(path, flow, gate, hit);
   item.addEventListener("click", () => select(id));
   item.addEventListener("keydown", event => {
     if (event.key === "Enter" || event.key === " ") {
@@ -225,7 +237,17 @@ function makeWire(id, relation) {
     }
   });
   $("links").append(item);
-  return {item, path, flow, hit};
+  return {item, path, flow, gate, hit};
+}
+
+function positionGate({path, flow, gate}) {
+  const length = path.getTotalLength();
+  if (!length) return;
+  const distance = Math.min(length * .86, Math.max(length * .5, length - 26));
+  const point = path.getPointAtLength(distance);
+  gate.setAttribute("transform", `translate(${point.x} ${point.y})`);
+  const stop = Math.max(0, (distance - 10) / length * 100 - 13);
+  flow.style.setProperty("--gate-offset", -stop);
 }
 function buildModel() {
   nodes = new Map(state.items.map(node => [node.id, node]));
@@ -342,27 +364,27 @@ function refresh() {
     const card = cards.get(id);
     const step = phase(node);
     const edge = wires.get(`edge-${id}`);
-    const arrived = !hiddenNodes.has(id) && motion && !document.hidden &&
-      ["running", "waiting"].includes(card.card.dataset.phase) && (step === "success" || step === "failed") &&
-      state.source !== "Catching up";
     if (edge) {
+      if (edge.item.dataset.phase !== step && !hiddenNodes.has(id) && ["waiting", "failed"].includes(step)) {
+        positionGate(edge);
+      }
       edge.item.dataset.phase = step;
-      edge.path.setAttribute("marker-end", `url(#arrow-${step})`);
-      if (arrived) edge.flow.dataset.arrival = "";
-      else if (card.card.dataset.phase !== step) delete edge.flow.dataset.arrival;
+      edge.path.setAttribute("marker-end", ["waiting", "failed"].includes(step) ? "none" : `url(#arrow-${step})`);
     }
-    updateGroups();
-    paintView();
     card.card.dataset.phase = step;
+    card.badge.textContent = phases[step].symbol;
     card.role.textContent = {session: "Conductor", agent: "Subagent", shell: "Shell session"}[node.kind];
     card.title.textContent = node.cardTitle ?? node.title;
     card.title.title = node.title;
     const status = step === "quiet" ? ({Observed: "Status unknown", "Session observed": "Idle",
       "Turn ended": "Idle · turn ended", "Exit pending": "Exit unconfirmed"}[node.status] ?? node.status) :
-      (node.attention === "Console approval" ? "Console approval" : phases[step].label);
+      (step === "waiting" ? (node.attention === "Console approval" ? "Approve in console" : "Answer in console") :
+        phases[step].label);
     card.status.textContent = `${phases[step].symbol} ${status}`;
     card.status.title = status;
   }
+  updateGroups();
+  paintView();
   needsLayout = false;
   if (!didFit && bounds) {
     if (state.source !== "Catching up") didFit = true;
@@ -431,6 +453,7 @@ function draw() {
     item.setAttribute("aria-label", `${nodes.get(edge.from).title} to ${nodes.get(edge.to).title}`);
     const d = route(positions.get(edge.from), positions.get(edge.to));
     for (const line of [path, flow, hit]) line.setAttribute("d", d);
+    if (["waiting", "failed"].includes(item.dataset.phase)) positionGate(wires.get(id));
   }
   if (hiddenNodes.has(selected)) selected = null;
   bounds = union([...visiblePoints, ...visibleFrames]);
@@ -675,7 +698,6 @@ let motion = reduced.matches ? false : read("orchestra.motion") !== false;
 function applyMotion() {
   const paused = !motion || document.hidden;
   world.classList.toggle("paused", paused);
-  if (paused) for (const {flow} of wires.values()) delete flow.dataset.arrival;
   $("motion").textContent = motion ? "Pause motion" : "Play motion";
 }
 $("motion").onclick = () => {

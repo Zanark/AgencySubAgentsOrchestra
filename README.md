@@ -21,10 +21,11 @@ Fit and the minimap. **Collapse all** and **Expand all** fold or restore
 the groups without moving their nodes. The sunrise/sunset switch pairs
 [DeepSeaFoam](https://github.com/Zanark/DeepSeaFoam/blob/main/docs/PALETTE.md)
 with [Harbor Daylight](https://github.com/Zanark/DeepSeaFoam/blob/main/docs/HARBOR-DAYLIGHT.md).
-Running work has a continuous cyan pulse. Success settles to a green check
-after a single sweep; failure settles to a red broken line and X. An amber
-breathing border means an explicit input or approval is waiting in the
-Agency console. Idle, stopped and unconfirmed states stay quiet. Pause
+Running work has a continuous cyan pulse. Success sends a green pulse all
+the way into the card and sets off a brief burst of stars. A failed pulse
+recoils from a stop sign; an approval or input pulse parks at a pause gate
+and tells you to use the Agency console. These loops illustrate the last
+observed state, not actual retries or new completions. Idle, stopped and unconfirmed states stay quiet. Pause
 motion at any time; reduced-motion browsers start paused.
 
 Drag the inspector divider left or right to resize the sidebar. Focus the

@@ -43,9 +43,11 @@ identifiers by source before joining the pictures, so two shell calls with
 the same local key remain different cards. An isolated canvas is for a
 conductor and its entire session, not a standalone subagent.
 
-The arrival sweep runs only after a visible node changes from running or
-waiting to a terminal outcome. Initial snapshots show already-ended nodes
-in their settled state. An explicit console request creates an attention
+Motion explains the recorded state even when the viewer opens after the run:
+success reaches its destination and celebrates; failure approaches a stop
+sign and recoils; a console request advances to a pause gate and holds.
+These are illustrations, not simulated retries or evidence of fresh activity.
+An explicit console request creates an attention
 state until its matching completion (or the enclosing turn ends); a
 background launch with no exit observation is not evidence of input or of a
 currently live process. The viewer cannot respond to a prompt or approval.

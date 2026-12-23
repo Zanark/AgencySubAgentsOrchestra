@@ -1,5 +1,15 @@
 # Development journal
 
+## 2026-12-23 — A red line still doesn't tell the story
+
+The user could tell that a card was red or amber, but that did not explain
+what had happened. A success sweep played only at the instant a state
+changed, so opening the dashboard later made successful work look inert.
+The next version made a recorded outcome readable any time: the failed
+pulse approaches a stop sign and recoils, input stops at a pause gate with
+a console instruction, and success reaches the card and throws off stars.
+These loops tell the story of the last recorded state, not an ongoing retry.
+
 ## 2026-12-23 — The band needs a conductor
 
 The user could see the brighter arrows, but brightness alone made all work
