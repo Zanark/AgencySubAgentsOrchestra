@@ -96,6 +96,15 @@ marker path { fill: var(--phase-color, var(--wire)); }
   stroke-dasharray: 13 187; filter: drop-shadow(0 0 4px var(--phase-color));
 }
 [data-phase="success"] .flow { animation: deliver var(--victory-cycle) linear infinite; }
+.success-spine { pointer-events: none; }
+:is(.success-spine, .success-branch)[data-phase="success"] .flow {
+  stroke-dasharray: 24 var(--tree-travel);
+  animation-name: deliver-tree;
+}
+@keyframes deliver-tree {
+  0% { stroke-dashoffset: calc(24 + var(--tree-distance, 0)); }
+  74%, 100% { stroke-dashoffset: calc(24 + var(--tree-distance, 0) - var(--tree-travel)); }
+}
 [data-phase="failed"] .flow { animation: rebound var(--blocked-cycle) cubic-bezier(.3, 0, .35, 1) infinite; }
 [data-phase="waiting"] .flow { animation: queue-at-gate var(--hold-cycle) linear infinite; }
 @keyframes flow { to { stroke-dashoffset: -50; } }

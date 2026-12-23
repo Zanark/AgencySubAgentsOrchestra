@@ -45,14 +45,17 @@ a failed shell, and a console approval. The second band is independent.*
 Select a card or arrow for evidence. Drag the divider to widen the Inspector.
 For a busy canvas, collapse groups, choose a conductor, or pause animation.
 
-On the current canvas, the conductor is above its band. Unpinned work is
-filed by observed state: failures on the left, live and unconfirmed work
-in the middle, and successes on the right, with no lane headings.
-Cards keep their owner arrows
-even when they move to a new lane. Shell cards are compact; conductor and
-subagent cards occupy about twice the area. A pinned card stays where you
-put it. The next layout reserves that space rather than drawing over it;
-unpinned drags are temporary and can reset when the lanes reflow.
+The canvas grows down from the conductor. Each owner's failed children sit
+to its left, live and unconfirmed children sit below it, and successful
+children sit to its right. The auto layout leaves at least half a shell card
+of horizontal and vertical clearance along their respective axes; deeper
+branches may need more room. There are no lane headings.
+When an owner has several visible successful shells, one green connector
+leaves the owner and the pulse splits at the branches. Each branch still
+opens its own relationship in the Inspector.
+Shell cards are compact; conductor and subagent cards occupy about twice
+the area. A pinned card stays put. Auto layout reserves that space rather
+than drawing over it; unpinned drags can reset when the tree reflows.
 Moving a section by its header is different: its placement persists within
 that viewer across reflows and page reloads. Hover or hold the header to
 highlight its bounds and member cards.

@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from orchestra import CHUNK, MAX_COMMANDS, MAX_RECORD, WINDOW, Canvas, EventView, Tail, workspace_name
 
@@ -68,6 +69,21 @@ class EventViewTests(unittest.TestCase):
         self.assertEqual((result["nodes"][0]["parent"], result["nodes"][0]["name"],
                           result["nodes"][0]["status"]), (0, "Build Captain", "Failed"))
         self.assertNotIn("dispatch", json.dumps(result))
+
+    def test_title_requires_matching_recorded_task_description_and_exact_call(self):
+        view = EventView()
+        for call, title in (("private-match", "Build the demo"), ("private-other", "Wrong title")):
+            view.accept({"type": "tool.execution_start", "data": {"toolName": "task", "toolCallId": call,
+                         "arguments": {"description": title, "name": "private-name", "prompt": "private-prompt"}}})
+        for agent, call in (("private-a", "private-match"), ("private-b", "private-other"),
+                            ("private-c", "private-unknown")):
+            view.accept({"type": "subagent.started", "agentId": agent, "data": {
+                "toolCallId": call, "interactionId": "private-interaction",
+                "agentName": "Engineer", "agentDescription": "Build the demo"}})
+        snapshot = view.snapshot()
+        self.assertEqual([n["name"] for n in snapshot["nodes"]], ["Build the demo", "Engineer", "Engineer"])
+        self.assertNotIn("private-", json.dumps(snapshot))
+        self.assertNotIn("Wrong title", json.dumps(snapshot))
 
     def test_shell_launch_and_followup_are_one_owned_node_without_payload(self):
         view = EventView()
@@ -184,6 +200,88 @@ class TailTests(unittest.TestCase):
             pass
         self.assertTrue(self.tail.limited)
         self.assertEqual(self.tail.view.root, "Active")
+
+    def test_late_attach_recovers_only_recorded_names_for_visible_agents(self):
+        self.append(
+            event("subagent.started", agentId="private-child", data={"agentName": "Older name"}) +
+            event("subagent.completed", agentId="private-child", data={
+                "agentDisplayName": "Build\u202e Captain", "parentAgentId": "private-parent",
+                "agentDescription": "private-description"}) +
+            event("subagent.started", agentId="private-history", data={"agentName": "Historical only"}) +
+            event("assistant.message", agentId="private-child", data={"agentName": "Not lifecycle"}) +
+            event("tool.execution_start", data={"toolCallId": "private-old-shell", "toolName": "powershell"}) +
+            b" " * WINDOW + b"\n" +
+            event("assistant.turn_start", agentId="private-child") +
+            event("tool.execution_start", agentId="private-child", data={
+                "toolCallId": "private-shell", "toolName": "powershell", "arguments": {
+                    "description": "Check build", "command": "private-command"}}))
+        tail = Tail(self.path, shell_labels=True)
+        with patch("orchestra.NAME_CHUNK", 127):
+            for _ in range(16):
+                tail.read()
+        snapshot = tail.view.snapshot()
+        self.assertTrue(tail.limited)
+        self.assertEqual([(n["name"], n["status"], n["parent"]) for n in snapshot["nodes"]],
+                         [("Build Captain", "Running", None)])
+        self.assertEqual([(c["label"], c["parent"]) for c in snapshot["commands"]],
+                         [("Check build", 1)])
+        self.assertNotIn("private-", json.dumps(snapshot))
+        self.assertNotIn("Historical only", json.dumps(snapshot))
+
+        self.append(event("subagent.started", agentId="private-child",
+                          data={"agentName": "New recorded name"}))
+        tail.read()
+        self.assertEqual(tail.view.snapshot()["nodes"][0]["name"], "New recorded name")
+
+    def test_late_attach_does_not_read_names_past_lookback_or_reuse_them_after_reset(self):
+        self.append(
+            event("subagent.started", agentId="old", data={"agentName": "Too far"}) +
+            b" " * 2048 + b"\n" +
+            event("subagent.started", agentId="near", data={"agentName": "Within bounds"}) +
+            b" " * WINDOW + b"\n" +
+            event("assistant.turn_start", agentId="old") +
+            event("assistant.turn_start", agentId="near"))
+        with patch("orchestra.NAME_LOOKBACK", 512):
+            while self.tail.read() == "Catching up":
+                pass
+        self.assertEqual([n.get("name") for n in self.tail.view.snapshot()["nodes"]],
+                         [None, "Within bounds"])
+
+        self.path.write_bytes(event("assistant.turn_start", agentId="near"))
+        self.tail.read()
+        self.assertNotIn("name", self.tail.view.snapshot()["nodes"][0])
+
+    def test_late_attach_shows_only_correlated_historical_siblings_as_unknown(self):
+        for agent, interaction, title in (("live", "cohort", "Check the build"),
+                                          ("older", "cohort", "Design the build"),
+                                          ("finished", "cohort", "Prepare the build"),
+                                          ("unrelated", "other", "Other work")):
+            self.append(event("tool.execution_start", data={"toolCallId": agent, "toolName": "functions.task",
+                              "arguments": {"description": title, "prompt": "private-prompt"}}))
+            self.append(event("subagent.started", agentId=agent, data={
+                "toolCallId": agent, "interactionId": interaction, "agentDescription": title,
+                "agentDisplayName": "Engineer"}))
+        self.append(event("subagent.completed", agentId="finished",
+                          data={"toolCallId": "finished"}))
+        self.append(event("subagent.completed", agentId="unrelated",
+                          data={"toolCallId": "older"}))
+        self.append(b" " * WINDOW + b"\n" + event("subagent.completed", agentId="live",
+                    data={"agentDisplayName": "Engineer"}))
+        for _ in range(10):
+            self.tail.read()
+        snapshot = self.tail.view.snapshot()
+        self.assertEqual([(n["name"], n["status"], n["parent"]) for n in snapshot["nodes"]],
+                         [("Check the build", "Completed", None),
+                          ("Prepare the build", "Historical · completed", None),
+                          ("Design the build", "Historical · outcome unknown", None)])
+        self.assertEqual([r["outcome"] for r in snapshot["recent"]], ["Completed"])
+        self.assertNotIn("private-prompt", json.dumps(snapshot))
+
+        self.append(event("assistant.turn_start", agentId="older"))
+        self.tail.read()
+        self.assertEqual([(n["name"], n["status"]) for n in self.tail.view.snapshot()["nodes"]],
+                         [("Check the build", "Completed"), ("Design the build", "Running"),
+                          ("Prepare the build", "Historical · completed")])
 
     def test_truncation_resets_state_and_does_not_write_to_log(self):
         self.append(event("subagent.completed", agentId="test"))

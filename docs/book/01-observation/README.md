@@ -54,11 +54,26 @@ currently live process. The viewer cannot respond to a prompt or approval.
 
 ## The reader's invariant
 
-`Tail` keeps a byte offset and at most one bounded unfinished line. It advances
-by at most 64 KiB per read and parses only through the last newline, so a
+The live reader keeps a byte offset and one bounded unfinished line. It advances
+by at most 64 KiB per poll and parses only through the last newline, so a
 partial write cannot become a fake event. Missing data can make the picture
 incomplete; it cannot slow Agency by forcing it to retry. The process still
 shares CPU and disk with Agency, so measuring overhead remains necessary.
+
+The card prefers a recorded task title when the `subagent.started`
+description exactly matches the `task` tool's recorded description on the
+same tool call. It does not derive titles from prompts or agent names.
+
+On late attachment, if the live window observes any agents, the viewer scans
+at most another 16 MiB per session, newest first, up to 1 MiB per poll. It can
+recover recorded names by exact agent ID and titles by the same tool-call
+match. An older matched start from the same recorded interaction as an observed
+task may appear as **Historical**, without a live activity entry or inferred
+parent. Its outcome is unknown unless a terminal lifecycle event matches both
+the tool call and agent. Older records never change an observed agent's status.
+Data outside the bound is not reconstructed. Shell descriptions are separate:
+`--shell-labels` opts in to recorded descriptions on observed shell starts;
+raw command text is never used as a fallback.
 
 **Try a changed condition:** Imagine the viewer opens after more than 512 KiB
 of events have accumulated. Can it confidently place a child whose parent's

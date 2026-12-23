@@ -4,12 +4,13 @@ const $ = id => document.getElementById(id);
 const viewport = $("viewport");
 const world = $("world");
 const minimap = $("minimap").firstElementChild;
-const SHELL = {w: 224, h: 84}, AGENT = {w: 320, h: 118}, GAP = 28, PAD = 24;
-const LANE_WIDTH = AGENT.w, LANE_GAP = SHELL.w;
+const SHELL = {w: 224, h: 84}, AGENT = {w: 320, h: 118}, PAD = 24;
+const TREE_X_GAP = SHELL.w / 2, TREE_Y_GAP = SHELL.h / 2;
+const CONTROL_STEP = AGENT.w + TREE_X_GAP;
 const cardSize = node => node.kind === "shell" ? SHELL : AGENT;
-const laneOf = node => ({failed: 0, success: 2}[phase(node)] ?? 1);
+const sideOf = status => ({failed: -1, success: 1}[status] ?? 0);
 const zoom = {x: 0, y: 0, k: 1};
-const cards = new Map(), frames = new Map(), wires = new Map();
+const cards = new Map(), frames = new Map(), wires = new Map(), successSpines = new Map();
 let positions = new Map(), custom = {}, nodes = new Map(), groups = new Map(), links = new Map();
 let bandPlans = new Map();
 let hoveredSection;
@@ -288,6 +289,8 @@ function makeWire(id, relation) {
   if (relation.summary) {
     item.dataset.phase = relation.aggregate === "failed" ? "failed" : "quiet";
     if (relation.aggregate !== "failed") path.setAttribute("marker-end", "url(#arrow-quiet)");
+  } else {
+    item.dataset.phase = phase(nodes.get(relation.to));
   }
   item.setAttribute("role", "button");
   item.setAttribute("tabindex", "0");
@@ -381,7 +384,35 @@ function hiddenForGroups(includeFilters = true) {
   return hidden;
 }
 
+function treePlan(id, size, branches) {
+  const stacks = [[], [], []];
+  for (const branch of branches) stacks[branch.side + 1].push(branch.plan);
+  const center = stacks[1];
+  const leftLimit = Math.min(-size.w / 2, ...center.map(plan => plan.left)) - TREE_X_GAP;
+  const rightLimit = Math.max(size.w / 2, ...center.map(plan => plan.right)) + TREE_X_GAP;
+  const offsets = [
+    Math.min(-size.w / 2 - TREE_X_GAP, ...stacks[0].map(plan => leftLimit - plan.right)),
+    0,
+    Math.max(size.w / 2 + TREE_X_GAP, ...stacks[2].map(plan => rightLimit - plan.left)),
+  ];
+  let left = -size.w / 2, right = size.w / 2, bottom = size.h;
+  const children = [];
+  stacks.forEach((stack, index) => {
+    let y = size.h + TREE_Y_GAP;
+    for (const plan of stack) {
+      const x = offsets[index];
+      children.push({plan, x, y});
+      left = Math.min(left, x + plan.left);
+      right = Math.max(right, x + plan.right);
+      bottom = Math.max(bottom, y + plan.bottom);
+      y += plan.bottom + TREE_Y_GAP;
+    }
+  });
+  return {id, size, children, left, right, bottom};
+}
+
 function autoLayout({children, bands}) {
+  const hidden = hiddenForGroups();
   const held = new Set([...groups.values()].filter(g => pinned(g.id)).flatMap(g => g.members));
   const shifts = new Map();
   for (const group of groups.values()) {
@@ -399,24 +430,21 @@ function autoLayout({children, bands}) {
       positions.set(id, {x: saved.x, y: saved.y, ...cardSize(node)});
     }
   }
-  const obstacles = [...positions.values()];
-  function place(id, x, y) {
+  const obstacles = [...positions].filter(([id]) => !hidden.has(id)).map(([, rect]) => rect);
+  function place(id, size, x, y, floor) {
     if (positions.has(id)) return positions.get(id);
     const shift = shifts.get(id) ?? {x: 0, y: 0};
-    const rect = {x: x + shift.x, y: y + shift.y, ...cardSize(nodes.get(id))};
+    const rect = {x: x + shift.x, y: Math.max(y + shift.y, floor), ...size};
     let blockers;
-    while ((blockers = obstacles.filter(other => overlaps(rect, other, GAP))).length) {
-      rect.y = Math.max(...blockers.map(other => other.y + other.h + GAP));
+    while ((blockers = obstacles.filter(other => overlaps(rect, other, TREE_X_GAP, TREE_Y_GAP))).length) {
+      rect.y = Math.max(...blockers.map(other => other.y + other.h + TREE_Y_GAP));
     }
-    positions.set(id, rect);
+    if (nodes.has(id)) positions.set(id, rect);
     obstacles.push(rect);
     return rect;
   }
-  const step = LANE_WIDTH + LANE_GAP;
-  const width = 3 * LANE_WIDTH + 2 * LANE_GAP + 2 * PAD;
   bandPlans = new Map();
   let bandY = 0;
-  const hidden = hiddenForGroups();
   const foldedCards = hiddenForGroups(false);
   for (const {root, group, unlinkedGroup, aggregates} of bands) {
     const saved = custom[group.id];
@@ -424,65 +452,68 @@ function autoLayout({children, bands}) {
     const top = Number.isFinite(saved?.sectionY) ? saved.sectionY : bandY;
     const controls = [unlinkedGroup?.id, ...group.members.filter(id => children.get(id)?.some(
       child => nodes.get(child).kind === "agent")).map(id => `group-${id}`)].filter(Boolean);
-    const lead = place(root, x + PAD + step, top + 56 + Math.ceil(controls.length / 3) * 32);
-    const laneY = Math.max(top + 56 + Math.ceil(controls.length / 3) * 32 + AGENT.h, lead.y + lead.h) + 52;
-    const ordered = group.members.filter(id => id !== root &&
-      (showShells || nodes.get(id).kind !== "shell")).sort((a, b) => {
-      const priority = id => ({waiting: 0, running: 1}[phase(nodes.get(id))] ?? 2);
-      return priority(a) - priority(b);
-    });
-    function placeLanes(ids, start) {
-      const next = [start, start, start];
-      for (const id of ids) {
-        const node = nodes.get(id), lane = laneOf(node);
-        const rect = place(id, x + PAD + lane * step + (LANE_WIDTH - cardSize(node).w) / 2, next[lane]);
-        if (!held.has(id) && !pinned(id)) next[lane] = rect.y + rect.h + GAP;
-      }
-      return Math.max(...next);
-    }
-    const grouped = new Set(aggregates.flatMap(g => g.roots));
-    const upper = ordered.filter(id => !grouped.has(id) && !hidden.has(id));
-    let bottom = placeLanes(upper, laneY);
     const aggregatePlans = [];
-    let slot = 0;
+    const byOwner = new Map(), grouped = new Set();
     for (const aggregate of aggregates) {
       if (foldedCards.has(aggregate.owner)) continue;
-      const shut = folded(aggregate.id);
-      if (!shut && slot) {
-        bottom += SHELL.h + GAP;
-        slot = 0;
-      }
-      const y = bottom + 22;
-      const preferredLane = aggregate.aggregate === "failed" ? 0 : 1;
-      const lane = shut ? slot : preferredLane;
-      const entry = {x: x + PAD + lane * step + (LANE_WIDTH - SHELL.w) / 2, y, ...SHELL};
-      let blockers;
-      while ((blockers = obstacles.filter(other => overlaps(entry, other, GAP))).length) {
-        entry.y = Math.max(...blockers.map(other => other.y + other.h + GAP));
-      }
-      obstacles.push(entry);
-      if (shut) {
-        if (entry.y !== y || ++slot === 3) {
-          bottom = entry.y + entry.h;
-          slot = 0;
-        }
-        aggregatePlans.push({id: aggregate.id, entry});
-      } else {
-        bottom = placeLanes(ordered.filter(id => aggregate.roots.includes(id)), entry.y + entry.h + 36);
-        aggregatePlans.push({id: aggregate.id, entry, rect: {x: x + 10, y: entry.y - 10,
-          w: width - 20, h: bottom - entry.y + 10}});
-      }
+      if (!byOwner.has(aggregate.owner)) byOwner.set(aggregate.owner, []);
+      byOwner.get(aggregate.owner).push(aggregate);
+      for (const id of aggregate.roots) grouped.add(id);
     }
-    if (slot) bottom += 22 + SHELL.h;
+    const priority = id => ({waiting: 0, running: 1}[phase(nodes.get(id))] ?? 2);
+    const branch = id => ({side: sideOf(phase(nodes.get(id))), plan: planNode(id)});
+    function planNode(id) {
+      const direct = (children.get(id) ?? []).filter(child => !grouped.has(child) && !foldedCards.has(child))
+        .sort((a, b) => priority(a) - priority(b)).map(branch);
+      for (const aggregate of byOwner.get(id) ?? []) {
+        const members = folded(aggregate.id) ? [] : aggregate.roots.filter(child => !hidden.has(child)).map(branch);
+        const side = aggregate.aggregate === "failed" ? -1 :
+          aggregate.roots.every(child => phase(nodes.get(child)) === "success") ? 1 : 0;
+        direct.push({side, plan: treePlan(aggregate.id, SHELL, members)});
+      }
+      const size = hidden.has(id) ? {w: 0, h: 0} : cardSize(nodes.get(id));
+      return treePlan(id, size, direct);
+    }
+    const trees = folded(group.id) ? [] : [planNode(root),
+      ...(unlinkedGroup?.roots ?? []).filter(id => !foldedCards.has(id)).map(planNode)];
+    const left = Math.min(-AGENT.w / 2, ...trees.map(plan => plan.left));
+    const right = Math.max(AGENT.w / 2, ...trees.map(plan => plan.right));
+    const width = Math.max(right - left + 2 * PAD, 2 * PAD + 3 * CONTROL_STEP);
+    const axis = x + PAD - left + (width - (right - left + 2 * PAD)) / 2;
+    let bottom = top + 56 + Math.ceil(controls.length / 3) * 32;
+    function placeTree(plan, cx, y, floor = -Infinity) {
+      const {id, size} = plan;
+      const group = groups.get(id);
+      const entry = size.w ? place(id, size, cx - size.w / 2, y, floor) : null;
+      const childFloor = entry ? entry.y + entry.h + TREE_Y_GAP : floor;
+      const contents = entry ? [entry] : [];
+      let stackBottom = childFloor;
+      for (const child of plan.children) {
+        if (child.y === size.h + TREE_Y_GAP) stackBottom = childFloor;
+        const rects = placeTree(child.plan, cx + child.x, y + child.y, stackBottom);
+        if (rects.length) stackBottom = Math.max(stackBottom, ...rects.map(rect => rect.y + rect.h + TREE_Y_GAP));
+        contents.push(...rects);
+      }
+      if (group?.aggregate) {
+        const rect = !folded(id) && union(contents);
+        aggregatePlans.push({id, entry, rect: rect && {x: rect.x - 10, y: rect.y - 10,
+          w: rect.w + 20, h: rect.h + 20}});
+      }
+      return contents;
+    }
+    for (const tree of trees) {
+      const rects = placeTree(tree, axis, bottom);
+      bottom = Math.max(bottom + tree.bottom, ...rects.map(rect => rect.y + rect.h)) + TREE_Y_GAP;
+    }
     const rect = {x, y: top, w: width, h: bottom - top + PAD};
     bandPlans.set(group.id, {rect, controls, aggregatePlans});
     bandY = Math.max(bandY, rect.y + rect.h + SHELL.h);
   }
 }
 
-function overlaps(a, b, gap = 0) {
-  return a.x < b.x + b.w + gap && a.x + a.w + gap > b.x &&
-    a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
+function overlaps(a, b, xGap = 0, yGap = xGap) {
+  return a.x < b.x + b.w + xGap && a.x + a.w + xGap > b.x &&
+    a.y < b.y + b.h + yGap && a.y + a.h + yGap > b.y;
 }
 
 function refresh() {
@@ -540,8 +571,13 @@ function route(a, b) {
   const y1 = a.y + (downward ? a.h + 3 : -3), y2 = b.y + (downward ? -4 : b.h + 4);
   if (a.x + a.w < b.x || b.x + b.w < a.x) {
     const side = b.x > a.x ? 1 : -1;
-    const start = a.x + (side === 1 ? a.w + 3 : -3);
     const end = b.x + (side === 1 ? -4 : b.w + 4);
+    if (y2 > y1 + 10) {
+      const shoulder = y1 + Math.min(TREE_Y_GAP / 2, (y2 - y1) / 2);
+      const spine = (a.x + (side === 1 ? a.w : 0) + end) / 2;
+      return `M${x1},${y1} V${shoulder} H${spine} V${b.y + b.h / 2} H${end}`;
+    }
+    const start = a.x + (side === 1 ? a.w + 3 : -3);
     const middle = (start + end) / 2;
     return `M${start},${a.y + a.h / 2} C${middle},${a.y + a.h / 2} ${middle},${b.y + b.h / 2} ${end},${b.y + b.h / 2}`;
   }
@@ -555,6 +591,55 @@ function route(a, b) {
   const bend = Math.max(25, Math.abs(y2 - y1) / 2);
   return `M${x1},${y1} C${x1},${y1 + dir * bend} ${x2},${y2 - dir * bend} ${x2},${y2}`;
 }
+
+function sharedSuccessRoutes(routes) {
+  const byOwner = new Map(), active = new Set();
+  for (const [id, {edge, from, to}] of routes) {
+    if (edge.summary || !edge.shell || phase(nodes.get(edge.to)) !== "success" ||
+      to.x < from.x + from.w + 12 || to.y < from.y + from.h + 12) continue;
+    if (!byOwner.has(edge.from)) byOwner.set(edge.from, []);
+    byOwner.get(edge.from).push({id, from, to});
+  }
+  for (const [owner, branches] of byOwner) {
+    if (branches.length < 2) continue;
+    const {from} = branches[0];
+    const x = from.x + from.w / 2, y = from.y + from.h + 3;
+    const elbow = Math.min(y + TREE_Y_GAP / 2, ...branches.map(({to}) => (y + to.y) / 2));
+    const spine = (from.x + from.w + Math.min(...branches.map(({to}) => to.x - 4))) / 2;
+    const last = Math.max(...branches.map(({to}) => to.y + to.h / 2));
+    const lead = elbow - y + spine - x;
+    const travel = Math.max(...branches.map(({to}) => lead + to.y + to.h / 2 - elbow + to.x - 4 - spine)) + 48;
+    let shared = successSpines.get(owner);
+    if (!shared) {
+      const item = svg("g", "edge-item success-spine");
+      item.dataset.phase = "success";
+      item.setAttribute("aria-hidden", "true");
+      const path = svg("path", "edge"), flow = svg("path", "flow");
+      item.append(path, flow);
+      $("links").prepend(item);
+      shared = {item, path, flow};
+      successSpines.set(owner, shared);
+    }
+    active.add(owner);
+    const trunk = `M${x},${y} V${elbow} H${spine} V${last}`;
+    shared.path.setAttribute("d", trunk);
+    shared.flow.setAttribute("d", trunk);
+    shared.item.style.setProperty("--tree-travel", travel);
+    for (const {id, to} of branches) {
+      const branchY = to.y + to.h / 2;
+      const route = routes.get(id);
+      route.d = `M${spine},${branchY} H${to.x - 4}`;
+      route.distance = lead + branchY - elbow;
+      route.travel = travel;
+      route.spine = shared;
+    }
+  }
+  for (const [owner, shared] of successSpines) if (!active.has(owner)) {
+    shared.item.remove();
+    successSpines.delete(owner);
+  }
+}
+
 function draw() {
   hiddenNodes = hiddenForGroups();
   visiblePoints = [];
@@ -597,7 +682,7 @@ function draw() {
         folded(parent.id) && groups.get(key).roots.every(root => parent.members.includes(root)));
       const saved = custom[key];
       const offset = drag?.sectionControls?.has(key) ? drag.sectionShift : null;
-      const x = Number.isFinite(saved?.headerX) ? saved.headerX : PAD + index % 3 * (LANE_WIDTH + LANE_GAP);
+      const x = Number.isFinite(saved?.headerX) ? saved.headerX : PAD + index % 3 * CONTROL_STEP;
       const y = Number.isFinite(saved?.headerY) ? saved.headerY : 42 + Math.floor(index / 3) * 32;
       drawHandle(key, rect.x + x + (offset?.x ?? 0), rect.y + y + (offset?.y ?? 0), obscured);
     });
@@ -619,16 +704,39 @@ function draw() {
       outline.hidden = handle.hidden = true;
     }
   }
+  const routes = new Map();
   for (const [id, edge] of links) {
-    const {path, flow, hit, item} = wires.get(id);
+    const {item} = wires.get(id);
+    if (!edge.summary) item.dataset.phase = phase(nodes.get(edge.to));
     const hidden = hiddenNodes.has(edge.from) || (edge.summary ?
       !entries.has(edge.to) : hiddenNodes.has(edge.to) || grouped.has(edge.to));
+    const revealed = item.style.display === "none" && !hidden;
     item.style.display = hidden ? "none" : "";
     if (hidden) continue;
     item.setAttribute("aria-label", `${nodes.get(edge.from).title} to ${edge.summary ? groups.get(edge.to).title : nodes.get(edge.to).title}`);
-    const d = route(positions.get(edge.from), edge.summary ? entries.get(edge.to) : positions.get(edge.to));
+    const from = positions.get(edge.from), to = edge.summary ? entries.get(edge.to) : positions.get(edge.to);
+    routes.set(id, {edge, from, to, revealed, d: route(from, to)});
+  }
+  sharedSuccessRoutes(routes);
+  const joins = [];
+  for (const [id, {d, distance, travel, spine, revealed}] of routes) {
+    const {path, flow, hit, item} = wires.get(id);
+    if (spine && (revealed || !item.classList.contains("success-branch"))) joins.push({flow, spine});
+    item.classList.toggle("success-branch", distance !== undefined);
+    if (distance !== undefined) {
+      flow.removeAttribute("pathLength");
+      item.style.setProperty("--tree-distance", distance);
+      item.style.setProperty("--tree-travel", travel);
+    } else {
+      flow.setAttribute("pathLength", "100");
+    }
     for (const line of [path, flow, hit]) line.setAttribute("d", d);
     if (["waiting", "failed"].includes(item.dataset.phase)) positionGate(wires.get(id));
+  }
+  for (const {flow, spine} of joins) {
+    const [branch] = flow.getAnimations();
+    const [trunk] = spine.flow.getAnimations();
+    if (branch && trunk?.startTime != null) branch.startTime = trunk.startTime;
   }
   if (hiddenNodes.has(selected) || (links.has(selected) && wires.get(selected).item.style.display === "none") ||
       (groups.get(selected)?.aggregate && !entries.has(selected))) selected = null;
