@@ -15,7 +15,9 @@
     <div class="header-actions">
       <span id="mode" class="pill">Local</span>
       <button id="motion" type="button">Pause motion</button>
-      <button id="theme" type="button" aria-label="Toggle light and dark theme"><span aria-hidden="true">☀ / ☾</span></button>
+      <button id="theme" type="button" role="switch" aria-label="Harbor Daylight" aria-checked="false" title="Switch to Harbor Daylight">
+        <span class="theme-sky" aria-hidden="true"><span class="theme-moon">☾</span><span class="theme-sun">☀</span><span class="theme-horizon"></span></span>
+      </button>
     </div>
   </header>
   <main>
@@ -35,7 +37,9 @@
           <div id="group-labels"></div>
         </div>
       </div>
-      <div class="canvas-heading"><p class="eyebrow">EXECUTION MAP</p><p id="connection" role="status">Connecting to local viewer...</p></div>
+      <div class="canvas-heading"><p class="eyebrow">EXECUTION MAP</p><p id="connection" role="status">Connecting to local viewer...</p>
+        <label class="scope-label">Canvas <select id="scope" aria-label="Canvas scope"><option value="">Shared canvas</option></select></label>
+      </div>
       <div class="legend"><span><i class="agent-dot"></i> Subagent</span>
         <span><i class="shell-dot"></i> Shell</span><span>Arrow = observed owner → work</span></div>
       <div class="canvas-controls" aria-label="Graph controls">
@@ -44,6 +48,8 @@
         <button id="in" type="button" aria-label="Zoom in">+</button>
         <button id="fit" type="button">Fit</button>
         <button id="layout" type="button" title="Reset the layout of unpinned items">Auto layout</button>
+        <button id="collapse" type="button">Collapse all</button>
+        <button id="expand" type="button">Expand all</button>
       </div>
       <div class="overview"><span class="eyebrow">OVERVIEW</span>
         <button type="button" id="minimap" aria-label="Minimap. Click to center here, or press Enter to fit.">

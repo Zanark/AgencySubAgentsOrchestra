@@ -12,17 +12,26 @@ python .\orchestra.py --demo
 ```
 
 Open [127.0.0.1:8766](http://127.0.0.1:8766/). The bundled synthetic example
-shows nested subagents and PowerShell commands that completed, failed, or are
-still waiting for an observed exit. Drag a card or group header to move it;
+shows two synthetic sessions sharing one canvas, with nested subagents and
+PowerShell commands that completed, failed, or are waiting for an observed
+exit. Use **Canvas** to isolate a session or an individual subagent's observed
+branch. Drag a card or group header to move it;
 pin it to lock its placement. Drag the canvas to pan, scroll to zoom, or use
-Fit and the minimap. Select a node, group, or arrow to inspect it. Pause
-motion at any time; reduced-motion browsers start paused.
+Fit and the minimap. **Collapse all** and **Expand all** fold or restore
+the groups without moving their nodes. The sunrise/sunset switch pairs
+[DeepSeaFoam](https://github.com/Zanark/DeepSeaFoam/blob/main/docs/PALETTE.md)
+with [Harbor Daylight](https://github.com/Zanark/DeepSeaFoam/blob/main/docs/HARBOR-DAYLIGHT.md).
+Pause the glowing flow at any time; reduced-motion browsers start paused.
 
 To opt into observing a local Agency session, copy its UUID from `/session id`:
 
 ```powershell
 python .\orchestra.py --session <session-uuid> --port 8767
 ```
+
+Repeat `--session` to put up to four explicitly selected Agency sessions on
+the shared canvas. Agents appear through their existing events; no agents need
+to create a canvas, write to the viewer, or coordinate with each other.
 
 The viewer reads `$COPILOT_HOME\session-state\<session-uuid>\events.jsonl`
 (`$HOME\.copilot` by default). Open the URL printed in the terminal. Stop the

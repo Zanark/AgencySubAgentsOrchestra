@@ -8,7 +8,8 @@ const W = 202, H = 72, GAP = 32, PAD = 18, LABEL = 42;
 const zoom = {x: 0, y: 0, k: 1};
 const cards = new Map(), frames = new Map(), wires = new Map();
 let positions = new Map(), custom = {}, nodes = new Map(), groups = new Map(), links = new Map();
-let state, signature, topology, layoutId, selected, drag, timer, request, miniProject, bounds, frameId;
+let state, snapshot, signature, topology, layoutId, selected, drag, timer, request, miniProject, bounds, frameId;
+let scope = "", savedScopes = {}, hiddenNodes = new Set(), collapsed = new Set(), visiblePoints = [];
 let needsLayout = false, didFit = false;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -49,7 +50,19 @@ function sync(map, model, create) {
   for (const [id, value] of model) if (!map.has(id)) map.set(id, create(id, value));
 }
 function pinned(id) { return custom[id]?.pinned === true; }
-function persist() { save("orchestra.layout", {id: layoutId, custom}); }
+function persist() {
+  savedScopes[scope] = {custom, collapsed: [...collapsed]};
+  save("orchestra.layout", {id: layoutId, scopes: savedScopes});
+}
+function restoreScope() {
+  const saved = savedScopes[scope];
+  custom = saved?.custom ?? {};
+  collapsed = new Set(saved?.collapsed ?? []);
+  positions.clear();
+  topology = null;
+  selected = null;
+  didFit = false;
+}
 function pinButton(id) {
   const pin = el("button", "◇", "pin");
   pin.type = "button";
@@ -95,10 +108,18 @@ function makeGroup(id, group) {
   button.type = "button";
   button.addEventListener("click", () => select(id));
   const pin = pinButton(id);
-  handle.append(button, pin);
+  const fold = el("button", "−", "fold");
+  fold.type = "button";
+  fold.addEventListener("click", () => {
+    if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+    persist();
+    draw();
+    renderSelection();
+  });
+  handle.append(button, fold, pin);
   $("groups").append(outline);
   $("group-labels").append(handle);
-  return {outline, handle, button, pin};
+  return {outline, handle, button, pin, fold};
 }
 function makeWire(id, relation) {
   const path = svg("path", `edge${relation.shell ? " shell-edge" : ""}`);
@@ -120,21 +141,12 @@ function makeWire(id, relation) {
   return {item, path, flow, hit};
 }
 function buildModel() {
-  const root = {id: "0", kind: "session", title: "Agency session", status: state.root};
-  nodes = new Map([[root.id, root]]);
-  for (const agent of state.nodes) {
-    const id = String(agent.key);
-    nodes.set(id, {...agent, id, parent: agent.parent == null ? null : String(agent.parent),
-      kind: "agent", title: `Subagent ${id}`});
-  }
-  for (const cmd of state.commands) nodes.set(cmd.key, {...cmd, id: cmd.key,
-    parent: cmd.parent == null ? null : String(cmd.parent), kind: "shell",
-    title: `${cmd.shell} ${cmd.key.slice(1)}`});
-
+  nodes = new Map(state.items.map(node => [node.id, node]));
+  const roots = state.items.filter(n => n.kind === "session" || n.id === scope).map(n => n.id);
   const children = new Map(), unlinked = [];
   links = new Map();
   for (const node of nodes.values()) {
-    if (node === root) continue;
+    if (roots.includes(node.id)) continue;
     let ancestor = node.parent;
     const seen = new Set([node.id]);
     while (ancestor !== null && nodes.has(ancestor) && !seen.has(ancestor)) {
@@ -163,10 +175,10 @@ function buildModel() {
     const agents = kids.filter(key => nodes.get(key).kind === "agent");
     if (agents.length) grouping(`group-${id}`, "SUBAGENTS", agents);
   }
-  return {children, orphanGroup};
+  return {children, orphanGroup, roots};
 }
 
-function autoLayout({children, orphanGroup}) {
+function autoLayout({children, orphanGroup, roots}) {
   function row(blocks, columns) {
     const points = [];
     let y = 0, width = 0;
@@ -199,13 +211,12 @@ function autoLayout({children, orphanGroup}) {
       points: [{id, x: (w - W) / 2, y: 0},
         ...below.points.map(p => ({id: p.id, x: p.x, y: p.y + lead}))]};
   }
-  const anchor = positions.get("0");
-  const block = branch("0");
-  const x = (anchor?.x ?? 0) - block.points[0].x;
-  const points = block.points.map(p => ({...p, x: p.x + x}));
-  if (orphanGroup) points.push(...cluster(orphanGroup).points.map(p => ({
-    ...p, x: p.x + x + block.w + GAP * 2, y: p.y,
-  })));
+  const anchor = positions.get(roots[0]);
+  const blocks = roots.map(branch);
+  if (orphanGroup) blocks.push(cluster(orphanGroup));
+  const grid = row(blocks, 3);
+  const x = (anchor?.x ?? 0) - (grid.points[0]?.x ?? 0);
+  const points = grid.points.map(p => ({...p, x: p.x + x}));
   positions = new Map(points.map(p => {
     const saved = custom[p.id];
     return [p.id, saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) ?
@@ -230,8 +241,8 @@ function refresh() {
   }
   for (const [id, node] of nodes) {
     const card = cards.get(id);
-    card.title.textContent = node.title;
-    card.status.textContent = node.status;
+    card.title.textContent = node.cardTitle ?? node.title;
+    card.status.textContent = node.sourceLabel ? `${node.status} · ${node.sourceLabel}` : node.status;
     card.status.dataset.status = node.status;
   }
   needsLayout = false;
@@ -257,7 +268,15 @@ function route(a, b) {
   return `M${x1},${y1} C${x1},${y1 + dir * bend} ${x2},${y2 - dir * bend} ${x2},${y2}`;
 }
 function draw() {
-  for (const [id, item] of cards) box(item.card, positions.get(id));
+  hiddenNodes = new Set([...groups.values()].filter(g => collapsed.has(g.id)).flatMap(g => g.members));
+  visiblePoints = [];
+  for (const [id, item] of cards) {
+    item.card.hidden = hiddenNodes.has(id);
+    if (!item.card.hidden) {
+      box(item.card, positions.get(id));
+      visiblePoints.push(positions.get(id));
+    }
+  }
   const groupRects = new Map();
   function measure(id) {
     if (groupRects.has(id)) return groupRects.get(id);
@@ -268,18 +287,37 @@ function draw() {
     groupRects.set(id, rect);
     return rect;
   }
+  const visibleFrames = [];
   for (const [id, group] of frames) {
+    const folded = collapsed.has(id);
+    const obscured = [...groups.values()].some(parent => parent.id !== id && collapsed.has(parent.id) &&
+      groups.get(id).roots.every(root => parent.members.includes(root)));
+    group.handle.hidden = obscured;
+    group.outline.hidden = obscured || folded;
+    if (obscured) continue;
     const rect = measure(id);
+    group.handle.toggleAttribute("data-folded", folded);
     box(group.outline, rect);
     box(group.handle, {x: rect.x + 10, y: rect.y + 8});
+    visibleFrames.push(folded ? {x: rect.x + 10, y: rect.y + 8, w: 215, h: 38} : rect);
+    group.button.textContent = folded ? `${groups.get(id).title} · ${groups.get(id).members.length}` : groups.get(id).title;
+    group.fold.textContent = folded ? "+" : "−";
+    group.fold.setAttribute("aria-expanded", String(!folded));
+    group.fold.setAttribute("aria-label", `${folded ? "Expand" : "Collapse"} ${groups.get(id).title}`);
   }
   for (const [id, edge] of links) {
     const {path, flow, hit, item} = wires.get(id);
+    const hidden = hiddenNodes.has(edge.to) || hiddenNodes.has(edge.from);
+    item.style.display = hidden ? "none" : "";
+    if (hidden) continue;
     item.setAttribute("aria-label", `${nodes.get(edge.from).title} to ${nodes.get(edge.to).title}`);
     const d = route(positions.get(edge.from), positions.get(edge.to));
     for (const line of [path, flow, hit]) line.setAttribute("d", d);
   }
-  bounds = union([...positions.values(), ...groupRects.values()]);
+  if (hiddenNodes.has(selected)) selected = null;
+  bounds = union([...visiblePoints, ...visibleFrames]);
+  $("collapse").disabled = ![...groups.keys()].some(id => !collapsed.has(id));
+  $("expand").disabled = ![...groups.keys()].some(id => collapsed.has(id));
   paintView();
 }
 
@@ -296,6 +334,7 @@ function paintView() {
   miniProject = {k, dx, dy};
   ctx.clearRect(0, 0, w, h);
   for (const [id, p] of positions) {
+    if (hiddenNodes.has(id)) continue;
     ctx.fillStyle = css.getPropertyValue(nodes.get(id).kind === "shell" ? "--shell" : "--agent");
     ctx.fillRect(dx + p.x * k, dy + p.y * k, W * k, H * k);
   }
@@ -339,8 +378,9 @@ function renderSelection() {
   if (link) detail = `${nodes.get(link.from).title} → ${nodes.get(link.to).title}. ` +
     `${link.shell ? "Observed shell owner." : "Explicit parent-agent relationship."} Direction is not a context handoff.`;
   $("details").textContent = detail;
-  const terminal = state.commands.filter(cmd => ["Completed", "Failed", "Stopped"].includes(cmd.status)).length;
-  $("counts").replaceChildren(...[`${state.nodes.length} subagents`, `${state.commands.length} shell`,
+  const commands = [...nodes.values()].filter(n => n.kind === "shell");
+  const terminal = commands.filter(cmd => ["Completed", "Failed", "Stopped"].includes(cmd.status)).length;
+  $("counts").replaceChildren(...[`${[...nodes.values()].filter(n => n.kind === "agent").length} subagents`, `${commands.length} shell`,
     `${terminal} shell ended`].map(value => el("span", value)));
 
   for (const [id, {card, pin}] of cards) {
@@ -352,10 +392,10 @@ function renderSelection() {
     updatePin(id, groups.get(id).title, pin);
   }
   for (const [id, {item}] of wires) item.setAttribute("aria-pressed", String(id === selected));
-  const scope = group ? new Set(group.members) : link ? new Set([link.from, link.to]) :
-    node ? new Set([selected, ...(selected === "0" ? [] : [...nodes.values()]
-      .filter(n => n.kind === "shell" && n.parent === selected).map(n => n.id))]) : null;
-  const rows = state.recent.filter(e => !scope || scope.has(String(e.node)));
+  const activityScope = group ? new Set(group.members) : link ? new Set([link.from, link.to]) :
+    node ? new Set([selected, ...[...nodes.values()]
+      .filter(n => n.kind === "shell" && n.parent === selected).map(n => n.id)]) : null;
+  const rows = state.recent.filter(e => !activityScope || activityScope.has(e.node));
   $("activity").replaceChildren(...rows.map(entry => {
     const row = el("li", entry.activity);
     const time = entry.time ? new Date(entry.time).toLocaleTimeString() : "Time unavailable";
@@ -377,7 +417,7 @@ function updatePin(id, title, pin) {
 }
 
 viewport.addEventListener("pointerdown", event => {
-  if (event.button !== 0 || drag || event.target.closest(".pin,.edge-item")) return;
+  if (event.button !== 0 || drag || event.target.closest(".pin,.fold,.edge-item")) return;
   const id = event.target.closest("[data-drag]")?.dataset.drag;
   if (id && (pinned(id) || [...groups.values()].some(group => pinned(group.id) &&
       group.members.includes(groups.get(id)?.roots[0] ?? id)))) return;
@@ -448,6 +488,20 @@ $("layout").onclick = () => {
   fit();
 };
 $("clear").onclick = () => select(null);
+$("collapse").onclick = () => {
+  for (const id of groups.keys()) collapsed.add(id);
+  persist();
+  draw();
+  fit();
+  renderSelection();
+};
+$("expand").onclick = () => {
+  for (const id of groups.keys()) collapsed.delete(id);
+  persist();
+  draw();
+  fit();
+  renderSelection();
+};
 $("minimap").onclick = event => {
   if (!miniProject || event.detail === 0) return fit();
   const rect = minimap.getBoundingClientRect(), {k, dx, dy} = miniProject;
@@ -457,12 +511,18 @@ $("minimap").onclick = event => {
   zoom.y = viewport.clientHeight / 2 - y * zoom.k;
   paintView();
 };
-document.documentElement.dataset.theme = read("orchestra.theme") === "light" ? "light" : "dark";
-$("theme").onclick = () => {
-  const html = document.documentElement;
-  html.dataset.theme = html.dataset.theme === "light" ? "dark" : "light";
-  save("orchestra.theme", html.dataset.theme);
+const html = document.documentElement;
+function applyTheme(theme) {
+  html.dataset.theme = theme;
+  $("theme").setAttribute("aria-checked", String(theme === "light"));
+  $("theme").title = theme === "light" ? "Switch to DeepSeaFoam" : "Switch to Harbor Daylight";
   paintView();
+}
+applyTheme(read("orchestra.theme") === "light" ? "light" : "dark");
+$("theme").onclick = () => {
+  const theme = html.dataset.theme === "light" ? "dark" : "light";
+  applyTheme(theme);
+  save("orchestra.theme", theme);
 };
 let motion = reduced.matches ? false : read("orchestra.motion") !== false;
 function applyMotion() {
@@ -481,6 +541,67 @@ reduced.addEventListener("change", () => {
 new ResizeObserver(paintView).observe(viewport);
 applyMotion();
 
+function mergeSessions(sessions) {
+  const items = [], recent = [];
+  sessions.forEach((session, index) => {
+    const sourceLabel = sessions.length > 1 ? `S${index + 1}` : "";
+    const label = sourceLabel ? ` · ${sourceLabel}` : "";
+    const key = value => value == null ? null : `${index + 1}:${value}`;
+    items.push({id: key(0), kind: "session", parent: null, cardTitle: sourceLabel ? `Session ${index + 1}` : undefined,
+      title: `Agency session${sessions.length > 1 ? ` ${index + 1}` : ""}`, status: session.root});
+    for (const agent of session.nodes) items.push({...agent, id: key(agent.key), parent: key(agent.parent),
+      kind: "agent", title: `Subagent ${agent.key}${label}`, cardTitle: `Subagent ${agent.key}`, sourceLabel});
+    for (const cmd of session.commands) items.push({...cmd, id: key(cmd.key), parent: key(cmd.parent),
+      kind: "shell", title: `${cmd.shell} ${cmd.key.slice(1)}${label}`,
+      cardTitle: `${cmd.shell} ${cmd.key.slice(1)}`, sourceLabel});
+    for (const entry of session.recent) recent.push({...entry, node: key(entry.node)});
+  });
+  const time = entry => entry.time ? Date.parse(entry.time) : 0;
+  recent.sort((a, b) => time(b) - time(a));
+  return {items, recent, source: sessions.some(s => s.source === "Catching up") ? "Catching up" : "Watching"};
+}
+function applyScope() {
+  const {items, recent} = snapshot;
+  const available = items.filter(n => n.kind !== "shell");
+  if (scope && !available.some(n => n.id === scope)) {
+    scope = "";
+    restoreScope();
+  }
+  const options = [["", "Shared canvas"], ...available.map(n => [n.id, n.title])];
+  const picker = $("scope");
+  if (JSON.stringify(options) !== picker.dataset.options) {
+    picker.replaceChildren(...options.map(([id, title]) => new Option(title, id)));
+    picker.dataset.options = JSON.stringify(options);
+  }
+  picker.value = scope;
+  const ancestry = new Map(items.map(n => [n.id, n.parent]));
+  function belongs(id) {
+    if (!scope) return true;
+    const seen = new Set();
+    while (id && !seen.has(id)) {
+      if (id === scope) return true;
+      seen.add(id);
+      id = ancestry.get(id);
+    }
+    return false;
+  }
+  const members = items.filter(n => belongs(n.id) || (scope.endsWith(":0") &&
+    n.id.split(":")[0] === scope.split(":")[0]));
+  const keys = new Set(members.map(n => n.id));
+  state = {...snapshot, items: members, recent: recent.filter(entry => keys.has(entry.node)).slice(0, 50)};
+  refresh();
+}
+$("scope").onchange = () => {
+  if (!snapshot || drag) {
+    $("scope").value = scope;
+    return;
+  }
+  persist();
+  scope = $("scope").value;
+  restoreScope();
+  applyScope();
+};
+
 async function update() {
   if (document.hidden || request) return;
   request = new AbortController();
@@ -488,26 +609,28 @@ async function update() {
   try {
     const response = await fetch("/state", {signal: request.signal});
     if (!response.ok) throw new Error("Viewer unavailable");
-    const next = await response.json();
-    const nextSignature = JSON.stringify(next);
-    $("mode").textContent = next.demo ? "Synthetic demo" : "Local session";
-    $("connection").textContent = `${next.source} · ${next.nodes.length} subagents · ${next.commands.length} shell` +
-      (next.limitedHistory ? " · Partial history" : "") +
-      (next.nodeLimitReached || next.commandLimitReached ? " · Display limit reached" : "");
+    const next = await response.json(), sessions = next.sessions ?? [next];
+    const nextSignature = JSON.stringify(sessions);
+    const warnings = [["Unavailable", s => s.source === "Unavailable"],
+      ["Partial history", s => s.limitedHistory], ["Display limit reached", s => s.nodeLimitReached || s.commandLimitReached]]
+      .filter(([, check]) => sessions.some(check)).map(([label]) => label);
+    $("mode").textContent = sessions[0].demo ? "Synthetic demo" : "Local";
+    $("connection").textContent = [`${sessions.length} source${sessions.length === 1 ? "" : "s"}`,
+      `${sessions.reduce((sum, s) => sum + s.nodes.length, 0)} subagents`,
+      `${sessions.reduce((sum, s) => sum + s.commands.length, 0)} shell`, ...warnings].join(" · ");
     if (signature !== nextSignature) {
-      if (layoutId !== next.layoutId) {
+      const identity = sessions.map(s => s.layoutId).join("/");
+      if (layoutId !== identity) {
         drag = null;
         viewport.classList.remove("dragging");
-        layoutId = next.layoutId;
+        layoutId = identity;
         const saved = read("orchestra.layout");
-        custom = saved?.id === layoutId ? saved.custom : {};
-        selected = null;
-        didFit = false;
-        topology = null;
+        savedScopes = saved?.id === layoutId ? saved.scopes ?? {"": {custom: saved.custom}} : {};
+        restoreScope();
       }
-      state = next;
+      snapshot = mergeSessions(sessions);
       signature = nextSignature;
-      refresh();
+      applyScope();
     }
   } catch {
     if (!document.hidden) $("connection").textContent = "Local viewer disconnected; showing the last snapshot.";

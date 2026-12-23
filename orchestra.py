@@ -17,6 +17,7 @@ CHUNK = 64 * 1024
 MAX_RECORD = 128 * 1024
 MAX_NODES = 200
 MAX_COMMANDS = 100
+MAX_SESSIONS = 4
 ID = re.compile(r"[A-Za-z0-9_-]{1,120}", re.ASCII)
 SHELLS = {"powershell": "PowerShell", "bash": "Bash"}
 SHELL_ACTIONS = {"read_powershell": "read", "read_bash": "read",
@@ -195,7 +196,7 @@ class Tail:
         self.limited = False
         self.view = EventView()
         self.checked = float("-inf")
-        self.cached = {"source": "Waiting", **self.view.snapshot()}
+        self.cached = {"source": "Waiting", "demo": self.demo, **self.view.snapshot()}
 
     def snapshot(self):
         with self.lock:
@@ -250,6 +251,15 @@ class Tail:
         return "Catching up" if self.position < stat.st_size else "Watching"
 
 
+class Canvas:
+    def __init__(self, sources):
+        self.sources = sources
+
+    def snapshot(self):
+        sessions = [source.snapshot() for source in self.sources]
+        return sessions[0] if len(sessions) == 1 else {"sessions": sessions}
+
+
 def handler(tail):
     assets = {
         "/": ("text/html; charset=utf-8", (ROOT / "web" / "index.html").read_bytes()),
@@ -286,18 +296,26 @@ def handler(tail):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Read-only live viewer for one local Agency session.")
+    parser = argparse.ArgumentParser(description="Read-only live canvas for local Agency sessions.")
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--session", type=UUID, help="Local Agency session UUID")
+    source.add_argument("--session", type=UUID, action="append",
+                        help=f"Local Agency session UUID; repeat for up to {MAX_SESSIONS} sessions")
     source.add_argument("--demo", action="store_true", help="Use the synthetic example")
     parser.add_argument("--port", type=int, default=8766)
     args = parser.parse_args()
     home = Path(os.environ.get("COPILOT_HOME", Path.home() / ".copilot"))
-    path = (ROOT / "examples" / "orchestra.jsonl" if args.demo else
-            home / "session-state" / str(args.session) / "events.jsonl")
-    if not path.is_file():
-        parser.error("No local event log for that source.")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(Tail(path, demo=args.demo))) as server:
+    if args.demo:
+        paths = [ROOT / "examples" / name for name in ("orchestra.jsonl", "second-session.jsonl")]
+    else:
+        sessions = list(dict.fromkeys(args.session))
+        if len(sessions) > MAX_SESSIONS:
+            parser.error(f"Choose at most {MAX_SESSIONS} local sessions.")
+        paths = [home / "session-state" / str(session) / "events.jsonl" for session in sessions]
+    for index, path in enumerate(paths, 1):
+        if not path.is_file():
+            parser.error(f"No local event log for source {index}.")
+    canvas = Canvas([Tail(path, demo=args.demo) for path in paths])
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(canvas)) as server:
         print(f"Agency Subagents Orchestra: http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

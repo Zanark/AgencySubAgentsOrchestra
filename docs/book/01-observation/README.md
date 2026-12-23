@@ -37,6 +37,12 @@ made-up arrow from the session. Status updates reuse existing cards; drag and
 pin changes are local to the browser. The lines show recorded ownership even
 when the motion cue is paused. They never claim a context transfer.
 
+Several explicitly selected session logs can feed one canvas. Each keeps its
+own tail, cache, event reducer, and local identifiers. The browser prefixes
+identifiers by source before joining the pictures, so two shell calls with
+the same local key remain different cards. Isolating a session or subagent
+changes the projection and view layout, not the underlying logs or activity.
+
 ## The reader's invariant
 
 `Tail` keeps a byte offset and at most one bounded unfinished line. It advances

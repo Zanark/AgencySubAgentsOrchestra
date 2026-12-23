@@ -1,5 +1,18 @@
 # Development journal
 
+## 2026-12-23 — Work belongs on one canvas
+
+The arrows moved, but the user had to look hard to see them. Brighter,
+longer pulses made the path visible at a glance. They also asked for
+DeepSeaFoam and Harbor Daylight with a smooth sunrise/sunset switch,
+and a way to fold or reopen the graph's groups together.
+
+The bigger request was to stop treating the canvas as something each agent
+would have to create. The shared view now places explicitly selected sessions
+side by side, reading the same events they already write. An isolated
+session or subagent view is there when the larger picture gets busy.
+Nothing about choosing either view changes what the agents do.
+
 ## 2026-12-23 — The list wasn't the map
 
 The first viewer could tell a parent from a child, but it read like an outline.

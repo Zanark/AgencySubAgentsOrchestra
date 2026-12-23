@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from orchestra import CHUNK, MAX_COMMANDS, MAX_RECORD, WINDOW, EventView, Tail
+from orchestra import CHUNK, MAX_COMMANDS, MAX_RECORD, WINDOW, Canvas, EventView, Tail
 
 
 def event(kind, **fields):
@@ -107,6 +107,19 @@ class TailTests(unittest.TestCase):
         self.tail.read()
         self.assertFalse(self.tail.view.agents)
         self.assertEqual(self.path.read_bytes(), expected)
+
+    def test_shared_canvas_keeps_same_local_ids_from_separate_logs_independent(self):
+        second = self.path.with_name("second.jsonl")
+        for i, source in enumerate((self.path, second)):
+            source.write_bytes(event("tool.execution_start", agentId="same",
+                                     data={"toolCallId": "same", "toolName": "powershell"}) +
+                               event("tool.execution_complete",
+                                     data={"toolCallId": "same", "shellExecution": {"exitCode": i}}))
+        sessions = Canvas([self.tail, Tail(second)]).snapshot()["sessions"]
+        self.assertNotEqual(sessions[0]["layoutId"], sessions[1]["layoutId"])
+        self.assertEqual([s["commands"][0]["key"] for s in sessions], ["s1", "s1"])
+        self.assertEqual([s["commands"][0]["exitCode"] for s in sessions], [0, 1])
+        self.assertNotIn(str(second), json.dumps(sessions))
 
 
 if __name__ == "__main__":

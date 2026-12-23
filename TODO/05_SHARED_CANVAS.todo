@@ -1,0 +1,24 @@
+Status: Done
+Milestone: Shared canvas and legible flow
+Dependencies: 04_EXECUTION_CANVAS.todo
+GitHub issue: https://github.com/Zanark/AgencySubAgentsOrchestra/issues/4
+Purpose: Make work from selected sources visible together by default.
+
+Tasks:
+- Add shared and optional isolated session/subagent views.
+- Add bulk and individual group folding without changing work or its layout.
+- Use DeepSeaFoam and Harbor Daylight, a sunrise/sunset switch, and brighter
+  directional pulses while preserving pause and reduced motion.
+
+Acceptance criteria:
+- Identically keyed work from separate sources remains separate.
+- An isolated branch can be inspected without affecting the shared view.
+- The browser and viewer remain read-only observers.
+
+Completion evidence:
+- Reducer tests and real Edge checks of shared and isolated views, fold and
+  expand, moving glow, smooth theme switching, and reduced motion.
+
+Completion log:
+- 2026-12-23: A brighter flow and shared workspace replaced the dim pulses
+  and single-session-only view.
