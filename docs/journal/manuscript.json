@@ -3,22 +3,42 @@
   "title": "Agency Subagents Orchestra",
   "subtitle": "The first development notebook",
   "author": "Agency Subagents Orchestra",
-  "edition": "prototype-001",
+  "edition": "release-001",
   "audience": "private-local",
   "displayOffset": "+05:30",
-  "cutoff": "2026-12-23T20:16:41+05:30",
-  "scopeNote": "Date-only entries about the first local prototype and its canvas replacement. This is not a transcript or a native compatibility report.",
+  "cutoff": "2026-12-23T22:05:19+05:30",
+  "scopeNote": "Date-only entries from the prototype to the v0.1.0 release candidate. This is not a transcript or a native compatibility report.",
   "sources": [
     {"id": "story", "path": "docs/journal/README.md", "description": "First-party narrative and scope"},
     {"id": "prototype", "path": "README.md", "description": "Prototype interface and scope"},
     {"id": "limits", "path": "docs/book/01-observation/README.md", "description": "Observed lifecycle and passive reader limits"}
   ],
   "coverage": [
-    {"sourceId": "story", "locator": "2026-12-23 entries", "entryIds": ["canvas-replacement", "first-observer"], "note": "The two prototypes and the feedback that changed the design."},
-    {"sourceId": "prototype", "locator": "Try it", "entryIds": ["canvas-replacement"], "note": "Canvas features and demo states."},
+    {"sourceId": "story", "locator": "2026-12-23 entries", "entryIds": ["readable-outcomes", "canvas-replacement", "first-observer"], "note": "Rejected approaches, verified changes and user acceptance of the revised motion."},
+    {"sourceId": "prototype", "locator": "Try it", "entryIds": ["readable-outcomes", "canvas-replacement"], "note": "Canvas features and demo states."},
     {"sourceId": "limits", "locator": "Follow an event", "entryIds": ["canvas-replacement", "first-observer"], "note": "Ownership and background exit distinctions; overhead is not established."}
   ],
   "entries": [
+    {
+      "id": "readable-outcomes",
+      "when": "2026-12-23",
+      "heading": "A red line still doesn't tell the story",
+      "paragraphs": [
+        "The user could see the colors from across the canvas, but knowing that a card was red was not the same thing as seeing why the flow had stopped. The yellow glow looked ornamental. Success was more or less invisible unless the viewer happened to be open at the instant a one-shot sweep played.",
+        "That feedback changed the job of the animation. The pulse for a failure tries to go forward, reaches a stop sign, and recoils. A request that needs a person stops and stays at a pause gate. A successful pulse reaches the card and sets off stars. The loops illustrate a state that was already recorded; they do not retry an operation or celebrate another completion.",
+        "The user approved the revised motion and asked for screenshots and a release. We used the fictional demo for the public images. Then a separate viewer attached to the live Agency session that was doing this work and showed shell events without closing the console. That was a useful proof of the attach path, not a promise that every native child relationship appears."
+      ],
+      "evidence": [
+        {"sourceId": "story", "locator": "A red line still doesn't tell the story"},
+        {"sourceId": "story", "locator": "The demo became something we could use here"},
+        {"sourceId": "prototype", "locator": "Try it"}
+      ],
+      "capabilities": [
+        {"state": "verified", "text": "Edge exercised the three distinct outcome animations and reduced-motion behavior."},
+        {"state": "accepted", "text": "The user accepted the revised motion."},
+        {"state": "verified", "text": "A local viewer attached to the already-running session and showed shell events."}
+      ]
+    },
     {
       "id": "canvas-replacement",
       "when": "2026-12-23",

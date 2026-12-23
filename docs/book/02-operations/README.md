@@ -1,0 +1,78 @@
+# 2. Watch an existing session
+
+**Can you see work already underway without asking the agent to stop?**
+Yes, for a local session whose event log you can read. You attach the viewer
+to the existing log; the running agent does not attach to the viewer.
+
+## Attach without restarting
+
+1. In each Agency/Copilot CLI session you want to observe, run `/session id`.
+   Copy the current session UUID. Existing subagents belong to that session;
+   they do not need their own canvas or a separate setup step.
+2. In a separate PowerShell terminal, run the viewer from the extracted
+   release or checkout. Use the actual IDs in place of the sample values:
+
+   ```powershell
+   $sessionA = '00000000-0000-0000-0000-000000000001'
+   $sessionB = '00000000-0000-0000-0000-000000000002'
+   python .\orchestra.py --session $sessionA --session $sessionB --port 8769
+   ```
+
+3. Open the printed `127.0.0.1` address. Omit the second `--session` if you
+   only want one; you can select up to four local sessions. **Shared canvas**
+   shows them together. The **Canvas** menu isolates an entire conductor band.
+
+Stop just the viewer with Ctrl+C in its PowerShell terminal. The agent
+keeps running. Do not copy session logs to another machine or put the
+viewer behind a public tunnel: the displayed titles and agent names can be
+private even though prompts and command contents are not sent to the browser.
+
+## Read the map
+
+![Synthetic conductor bands with nested work on a dark shared canvas](../../media/shared-canvas-deepseafoam.png)
+
+*DeepSeaFoam demo: the first conductor's band includes a successful test,
+a failed shell, and a console approval. The second band is independent.*
+
+| What you see | What it means |
+|---|---|
+| Cyan pulse keeps moving | The latest supported event indicates running work. |
+| Green pulse arrives and stars appear | The viewer has an observed successful outcome. The loop is a visual replay, not another completion. |
+| Red pulse hits a stop sign and recoils | The viewer has an observed failure. It is not retrying the command. |
+| Amber pulse parks at a pause gate | An explicit request is awaiting an answer or approval in the Agency console. |
+| A quiet card or unlinked node | There is no supported active signal or no recorded link. Inspect the label rather than guessing. |
+
+Select a card or arrow for evidence. Drag the divider to widen the Inspector.
+For a busy canvas, collapse groups, choose a conductor, or pause animation.
+
+![Synthetic approval selected with its console-only instruction and event list](../../media/approval-harbor-daylight.png)
+
+*Harbor Daylight demo: the amber gate and the Inspector point you back to
+the Agency console. Clicking the card does not answer the request.*
+
+## Ask an agent for an update without coupling it to the viewer
+
+No update prompt is needed for the graph. Use the following only if you
+also want a one-time written update from the existing agent:
+
+> Keep working normally. Send me one short update in this chat: what is
+> running, what finished, and what needs me at the console. Don't restart,
+> install a hook, or poll the dashboard.
+
+If you want the agent to tell you its ID instead, ask: “Tell me the UUID of
+this existing local session so I can attach Orchestra. Keep working
+normally; don't restart, open a viewer, or add hooks.” If it cannot verify
+its ID, use `/session id` in its console.
+
+To attach another conductor, add its ID to the viewer command, then restart **the viewer
+only**; do not restart either Agency session. For an agent-run local
+attachment, identify the exact session and allow it to use the viewer on
+this machine. Keep IDs in your local console, not in an issue or a release.
+
+**Try a changed condition:** An older shell is missing, but new commands
+appear. Does that prove the old shell never ran?
+
+**Answer:** No. A long-running log may show **Partial history** because the
+viewer reads a bounded backlog. It can also miss native events it does not
+understand. Use the console for the authoritative action and check the
+[observation chapter](../01-observation/README.md) for the read boundary.

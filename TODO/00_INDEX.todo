@@ -8,6 +8,7 @@ Project: https://github.com/users/Zanark/projects/25
 04_EXECUTION_CANVAS.todo - Subagent and shell execution graph
 05_SHARED_CANVAS.todo - Shared and isolated views, glowing arrows, and themes
 06_CONDUCTOR_STATES.todo - Named conductor bands and event-backed status cues
+07_FIRST_RELEASE.todo - Illustrated documentation and v0.1.0 release
 
-Tracking: finite workstreams 01, 02, 04, 05, and 06 map to issues 1–5.
+Tracking: finite workstreams 01, 02, 04, 05, 06, and 07 map to issues 1–6.
 This initial reconciliation is manual; no background sync is configured.

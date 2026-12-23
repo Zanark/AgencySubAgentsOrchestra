@@ -1,5 +1,14 @@
 # Development journal
 
+## 2026-12-23 — The demo became something we could use here
+
+The user approved the new motion and asked for an illustrated release. Before
+writing the setup guide, we pointed a second viewer at the Agency session
+doing the release work. It caught up to a bounded slice of the existing log
+and showed shell cards while the session stayed open. No subagents appeared
+in that slice; that was a live attach check, not a native compatibility test.
+The images for the public release came from the fictional demo, not this run.
+
 ## 2026-12-23 — A red line still doesn't tell the story
 
 The user could tell that a card was red or amber, but that did not explain

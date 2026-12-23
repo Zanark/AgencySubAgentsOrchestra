@@ -1,7 +1,17 @@
 # Agency Subagents Orchestra
 
-A local, read-only graph of Agency subagents and shell commands. It does not
-replace Agency, Conductor, or `/tasks`.
+A live execution map for local Agency sessions. See conductors, subagents,
+and shell commands on one canvas. **No agent restart or setup is needed, and
+agents never wait for the viewer.**
+
+[Download the latest release](https://github.com/Zanark/AgencySubAgentsOrchestra/releases/latest) ·
+[Watch an existing session](docs/book/02-operations/README.md)
+
+![DeepSeaFoam shared canvas with two conductor bands, a failed shell, a paused approval, and successful work](docs/media/shared-canvas-deepseafoam.png)
+
+*Synthetic demo in DeepSeaFoam. Follow the cyan running pulse, the red stop
+sign, the amber console gate, or the green check and stars. No real session
+data appears in the image.*
 
 ## Try it
 
@@ -34,7 +44,8 @@ divider to use the arrow keys, or double-click it to restore the default.
 To opt into observing a local Agency session, copy its UUID from `/session id`:
 
 ```powershell
-python .\orchestra.py --session <session-uuid> --port 8767
+$sessionId = '00000000-0000-0000-0000-000000000001' # Replace with your UUID
+python .\orchestra.py --session $sessionId --port 8767
 ```
 
 Repeat `--session` to put up to four explicitly selected Agency sessions on
@@ -44,6 +55,12 @@ to create a canvas, write to the viewer, or coordinate with each other.
 The viewer reads `$COPILOT_HOME\session-state\<session-uuid>\events.jsonl`
 (`$HOME\.copilot` by default). Open the URL printed in the terminal. Stop the
 viewer with Ctrl+C; Agency is unaffected by whether it connects or disconnects.
+
+![Harbor Daylight canvas with a waiting subagent selected and the Inspector directing the operator to the Agency console](docs/media/approval-harbor-daylight.png)
+
+*The same fictional run in Harbor Daylight. Selecting the paused subagent
+reveals the approval event in the Inspector; the actual approval stays in
+the Agency console.*
 
 ## Boundaries
 
@@ -62,7 +79,7 @@ Unnamed entries are labeled as such. Console input is never accepted by the
 viewer. Arrows show ownership and destination state, not context transfer or
 observed network traffic.
 
-Native session schemas can vary. This prototype does not guarantee parity with
+Native session schemas can vary. Orchestra does not replace Conductor or guarantee parity with
 `/tasks`, live nested coverage, or zero CPU overhead. See the [technical
 book](docs/book/README.md), [development journal](docs/journal/README.md), and
 [workstreams](TODO/00_INDEX.todo).

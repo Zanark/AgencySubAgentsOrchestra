@@ -67,3 +67,5 @@ start is outside that window?
 **Answer:** No. It skips the partial record at the new starting offset, marks
 the history partial, and leaves an agent unlinked if its parent is absent.
 That is more useful than an apparently complete but invented graph.
+
+Next: [attach to a live session and read its status cues](../02-operations/README.md).

@@ -1,0 +1,21 @@
+Status: In Progress
+Milestone: v0.1.0 public release
+Dependencies: 06_CONDUCTOR_STATES.todo
+GitHub issue: https://github.com/Zanark/AgencySubAgentsOrchestra/issues/6
+Purpose: Package the accepted execution canvas and teach users to attach it to live work.
+
+Tasks:
+- Capture public-safe images from the synthetic demo and update the docs.
+- Publish a tagged ZIP release with a checksum and an existing-session guide.
+
+Acceptance criteria:
+- Public images contain only synthetic data.
+- The packaged demo runs without installing dependencies.
+- Users can follow the guide without restarting an existing session.
+
+Completion evidence:
+- README and documentation embed reviewed dark and light synthetic screenshots.
+
+Completion log:
+- 2026-12-23: The user accepted the outcome animations and requested a
+  release and an existing-session walkthrough.
