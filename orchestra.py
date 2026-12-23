@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import threading
 from time import monotonic
+from unicodedata import category
 from uuid import UUID, uuid4
 
 
@@ -18,10 +19,13 @@ MAX_RECORD = 128 * 1024
 MAX_NODES = 200
 MAX_COMMANDS = 100
 MAX_SESSIONS = 4
+MAX_TRACKED_CALLS = 256
+MAX_WORKSPACE = 16 * 1024
 ID = re.compile(r"[A-Za-z0-9_-]{1,120}", re.ASCII)
 SHELLS = {"powershell": "PowerShell", "bash": "Bash"}
 SHELL_ACTIONS = {"read_powershell": "read", "read_bash": "read",
                  "stop_powershell": "stop", "stop_bash": "stop"}
+DISPATCH_TOOLS = {"task", "functions.task"}
 EVENTS = {
     "subagent.started": "Started",
     "subagent.completed": "Completed",
@@ -46,6 +50,45 @@ def timestamp(value):
     return parsed.isoformat() if parsed.tzinfo else None
 
 
+def display_name(value):
+    if not isinstance(value, str):
+        return None
+    clean = "".join(ch for ch in value[:512] if not category(ch).startswith("C") or ch.isspace())
+    return " ".join(clean.split())[:96] or None
+
+
+def workspace_name(path):
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(MAX_WORKSPACE + 1)
+        if len(data) > MAX_WORKSPACE:
+            return None
+        text = data.decode("utf-8-sig")
+    except (OSError, UnicodeError):
+        return None
+    match = re.search(r"^name:[ \t]+([^\r\n]+)", text, re.MULTILINE)
+    if not match:
+        return None
+    value = match[1].strip()
+    if value.startswith('"'):
+        try:
+            value, _ = json.JSONDecoder().raw_decode(value)
+        except ValueError:
+            return None
+        if not isinstance(value, str):
+            return None
+    elif value.startswith("'"):
+        quoted = re.match(r"'((?:[^']|'')*)'(?:[ \t]+#.*)?$", value)
+        if not quoted:
+            return None
+        value = quoted[1].replace("''", "'")
+    elif value.startswith((">", "|", "!", "{", "[", "&", "*")) or value in {"null", "~"}:
+        return None
+    else:
+        value = re.split(r"[ \t]+#", value, maxsplit=1)[0]
+    return display_name(value)
+
+
 class EventView:
     def __init__(self):
         self.agents = {}
@@ -54,9 +97,14 @@ class EventView:
         self.command_handles = {}
         self.command_sequence = 0
         self.operations = {}
+        self.call_owners = {}
+        self.dispatch_owners = {}
+        self.waits = {}
         self.layout_id = uuid4().hex
         self.recent = deque(maxlen=50)
-        self.root = "Waiting"
+        self.root = "Observed"
+        self.session_name = None
+        self.root_name = None
         self.omitted = False
         self.commands_omitted = False
 
@@ -129,6 +177,50 @@ class EventView:
         command["lastActivity"] = when or command["lastActivity"]
         self.recent.append({"node": command["key"], "activity": f"Shell: {command['status']}", "time": when})
 
+    def remember(self, mapping, key, value):
+        if key not in mapping and len(mapping) >= MAX_TRACKED_CALLS:
+            mapping.pop(next(iter(mapping)))
+        mapping[key] = value
+
+    def wait_event(self, kind, data, owner, when):
+        call = identifier(data.get("toolCallId"))
+        if kind.startswith("permission."):
+            request = identifier(data.get("requestId"))
+            if not request:
+                return
+            key = ("permission", request)
+            if kind == "permission.requested":
+                for field in ("permissionRequest", "promptRequest"):
+                    detail = data.get(field)
+                    if not call and isinstance(detail, dict):
+                        call = identifier(detail.get("toolCallId"))
+                owner = self.call_owners.get(call, owner)
+            else:
+                old = self.waits.pop(key, None)
+                if old:
+                    self.note_attention(old[0], old[1], "Console approval answered", when)
+                return
+        elif kind == "tool.execution_start" and call and data.get("toolName") == "ask_user":
+            key = ("input", call)
+        else:
+            if kind == "tool.execution_complete" and call:
+                old = self.waits.pop(("input", call), None)
+                if old:
+                    self.note_attention(old[0], old[1], "Console input answered", when)
+                self.call_owners.pop(call, None)
+            return
+        label = "Console approval" if key[0] == "permission" else "Console input"
+        self.remember(self.waits, key, (owner, call, label))
+        self.note_attention(owner, call, f"Waiting: {label.lower()}", when)
+
+    def note_attention(self, owner, call, label, when):
+        command = self.commands.get(call)
+        self.recent.append({"node": command["key"] if command else owner, "activity": label, "time": when})
+
+    def clear_waits(self, owner):
+        for key in [key for key, wait in self.waits.items() if wait[0] == owner]:
+            del self.waits[key]
+
     def accept(self, event):
         if not isinstance(event, dict):
             return
@@ -139,19 +231,11 @@ class EventView:
         data = data if isinstance(data, dict) else {}
         when = timestamp(event.get("timestamp"))
         agent = identifier(event.get("agentId")) or identifier(data.get("agentId"))
-        if agent and kind not in EVENTS:
+        if kind not in EVENTS and kind not in {"assistant.turn_start", "assistant.turn_end", "session.start",
+                                                "session.resume", "session.shutdown", "session.end",
+                                                "permission.requested", "permission.completed", "abort"}:
             return
-        if kind == "assistant.turn_start":
-            self.root = "Active"
-        elif kind == "assistant.turn_end":
-            self.root = "Turn ended"
-        elif kind in {"session.start", "session.resume"}:
-            self.root = "Session observed"
-        elif kind in {"session.shutdown", "session.end"}:
-            self.root = "Ended"
-        elif kind not in EVENTS:
-            return
-
+        name = display_name(data.get("agentDisplayName")) or display_name(data.get("agentName"))
         if agent:
             if agent not in self.agents and len(self.agents) >= MAX_NODES:
                 self.omitted = True
@@ -165,21 +249,80 @@ class EventView:
             })
             if parent and parent != agent:
                 node["parent"] = parent
-            label = EVENTS[kind]
+            elif node["parent"] is None:
+                dispatch = identifier(data.get("parentToolCallId"))
+                if not dispatch and kind.startswith("subagent."):
+                    dispatch = identifier(data.get("toolCallId"))
+                if dispatch in self.dispatch_owners and self.dispatch_owners[dispatch] != node["key"]:
+                    node["dispatchParent"] = self.dispatch_owners[dispatch]
+            if name:
+                node["name"] = name
+            label = EVENTS.get(kind)
             if kind.startswith("subagent."):
+                if label == "Completed" and data.get("success") is False:
+                    label = "Failed"
                 node["status"] = "Running" if kind.endswith(".started") else label
+                if label != "Started":
+                    self.clear_waits(node["key"])
+            elif kind in {"assistant.turn_start", "assistant.turn_end", "abort"} and node["status"] not in {
+                "Completed", "Failed", "Cancelled", "Stopped",
+            }:
+                node["status"] = {"assistant.turn_start": "Running", "assistant.turn_end": "Turn ended",
+                                  "abort": "Stopped"}[kind]
+                if kind != "assistant.turn_start":
+                    self.clear_waits(node["key"])
             node["lastActivity"] = when or node["lastActivity"]
-            if not kind.startswith("tool.") or not self.shell_event(kind, data, node["key"], when):
-                self.recent.append({"node": node["key"], "activity": label, "time": when})
-        elif kind.startswith("tool.") and not self.shell_event(kind, data, 0, when):
-            self.recent.append({"node": 0, "activity": EVENTS[kind], "time": when})
+            owner = node["key"]
+        else:
+            owner = 0
+            if name and kind in {"session.start", "session.resume", "assistant.turn_start"}:
+                self.root_name = name
+            if kind in {"session.start", "session.resume"}:
+                self.session_name = display_name(data.get("sessionName")) or self.session_name
+                self.root = "Session observed"
+            elif kind == "assistant.turn_start":
+                self.root = "Active"
+            elif kind in {"assistant.turn_end", "abort"}:
+                self.root = "Turn ended" if kind == "assistant.turn_end" else "Stopped"
+                self.clear_waits(0)
+            elif kind in {"session.shutdown", "session.end"}:
+                self.root = "Ended"
+                self.waits.clear()
+                for cmd in self.commands.values():
+                    if cmd["status"] == "Started":
+                        cmd["status"] = "Exit unknown"
+                for child in self.agents.values():
+                    if child["status"] == "Running":
+                        child["status"] = "Outcome unknown"
+        if kind.startswith("tool."):
+            call = identifier(data.get("toolCallId"))
+            if call and kind == "tool.execution_start":
+                self.remember(self.call_owners, call, owner)
+                if isinstance(data.get("toolName"), str) and data["toolName"] in DISPATCH_TOOLS:
+                    self.remember(self.dispatch_owners, call, owner)
+            self.wait_event(kind, data, owner, when)
+            if not self.shell_event(kind, data, owner, when) and data.get("toolName") != "ask_user":
+                self.recent.append({"node": owner, "activity": EVENTS[kind], "time": when})
+        elif kind.startswith("permission."):
+            self.wait_event(kind, data, owner, when)
+        elif agent and kind in EVENTS:
+            self.recent.append({"node": owner, "activity": EVENTS[kind], "time": when})
 
     def snapshot(self):
+        owners, calls = {}, {}
+        for owner, call, label in self.waits.values():
+            owners[owner] = label
+            if call:
+                calls[call] = label
         nodes = []
         for node in self.agents.values():
             parent = self.agents.get(node["parent"])
-            nodes.append({**node, "parent": parent["key"] if parent else None})
-        return {"root": self.root, "nodes": nodes, "commands": [cmd.copy() for cmd in self.commands.values()],
+            linked = parent["key"] if parent else node.get("dispatchParent") if node["parent"] is None else None
+            nodes.append({**{k: v for k, v in node.items() if k != "dispatchParent"},
+                          "parent": linked, "attention": owners.get(node["key"])})
+        commands = [{**cmd, "attention": calls.get(call)} for call, cmd in self.commands.items()]
+        return {"root": self.root, "rootName": self.root_name, "rootAttention": owners.get(0),
+                "sessionName": self.session_name, "nodes": nodes, "commands": commands,
                 "layoutId": self.layout_id, "recent": list(reversed(self.recent)),
                 "nodeLimitReached": self.omitted, "commandLimitReached": self.commands_omitted}
 
@@ -196,6 +339,8 @@ class Tail:
         self.limited = False
         self.view = EventView()
         self.checked = float("-inf")
+        self.name_checked = float("-inf")
+        self.name = None
         self.cached = {"source": "Waiting", "demo": self.demo, **self.view.snapshot()}
 
     def snapshot(self):
@@ -210,6 +355,10 @@ class Tail:
                 source = "Unavailable"
             self.cached = {**self.view.snapshot(), "source": source, "demo": self.demo,
                            "limitedHistory": self.limited}
+            if not self.demo and now - self.name_checked >= 5:
+                self.name_checked = now
+                self.name = workspace_name(self.path.with_name("workspace.yaml"))
+            self.cached["sessionName"] = self.name or self.cached["sessionName"]
             return self.cached
 
     def read(self):

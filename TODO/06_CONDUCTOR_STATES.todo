@@ -1,0 +1,22 @@
+Status: Done
+Milestone: Readable band roles and outcomes
+Dependencies: 05_SHARED_CANVAS.todo
+GitHub issue: https://github.com/Zanark/AgencySubAgentsOrchestra/issues/5
+Purpose: Make it obvious who conducts, who is working, and which work needs attention.
+
+Tasks:
+- Arrange one band per conductor and limit private canvas views to conductors.
+- Use recorded names and explicit unnamed fallbacks.
+- Pair state colors with distinct text, symbols, and motion; enlarge arrowheads by 1.5x.
+
+Acceptance criteria:
+- Running, successful, failed, console waits, and unknown outcomes cannot
+  be mistaken for one another at the default scale.
+- Waiting requires a matching observed request; the dashboard never takes input.
+
+Completion evidence:
+- Reducer tests for title allowlists, permission and input correlation, and exact dispatch ownership.
+- Edge checks of both band views, settled and transitioning statuses, and reduced motion.
+
+Completion log:
+- 2026-12-23: Replaced uniform glowing arrows with evidence-backed state cues.

@@ -7,6 +7,7 @@ Project: https://github.com/users/Zanark/projects/25
 03_DEVELOPMENT_LEDGER.todo - Ongoing evidence ledger (not an issue)
 04_EXECUTION_CANVAS.todo - Subagent and shell execution graph
 05_SHARED_CANVAS.todo - Shared and isolated views, glowing arrows, and themes
+06_CONDUCTOR_STATES.todo - Named conductor bands and event-backed status cues
 
-Tracking: finite workstreams 01, 02, 04, and 05 map to issues 1, 2, 3, and 4.
+Tracking: finite workstreams 01, 02, 04, 05, and 06 map to issues 1–5.
 This initial reconciliation is manual; no background sync is configured.

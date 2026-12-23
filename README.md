@@ -12,16 +12,20 @@ python .\orchestra.py --demo
 ```
 
 Open [127.0.0.1:8766](http://127.0.0.1:8766/). The bundled synthetic example
-shows two synthetic sessions sharing one canvas, with nested subagents and
-PowerShell commands that completed, failed, or are waiting for an observed
-exit. Use **Canvas** to isolate a session or an individual subagent's observed
-branch. Drag a card or group header to move it;
+shows two synthetic conductor bands sharing one canvas, with nested subagents
+and PowerShell commands in different states. Use **Canvas** to isolate a
+conductor's entire band; subagents do not get standalone canvases.
+Drag a card or group header to move it;
 pin it to lock its placement. Drag the canvas to pan, scroll to zoom, or use
 Fit and the minimap. **Collapse all** and **Expand all** fold or restore
 the groups without moving their nodes. The sunrise/sunset switch pairs
 [DeepSeaFoam](https://github.com/Zanark/DeepSeaFoam/blob/main/docs/PALETTE.md)
 with [Harbor Daylight](https://github.com/Zanark/DeepSeaFoam/blob/main/docs/HARBOR-DAYLIGHT.md).
-Pause the glowing flow at any time; reduced-motion browsers start paused.
+Running work has a continuous cyan pulse. Success settles to a green check
+after a single sweep; failure settles to a red broken line and X. An amber
+breathing border means an explicit input or approval is waiting in the
+Agency console. Idle, stopped and unconfirmed states stay quiet. Pause
+motion at any time; reduced-motion browsers start paused.
 
 To opt into observing a local Agency session, copy its UUID from `/session id`:
 
@@ -44,12 +48,15 @@ hooks, external requests, model calls, session modifications, or raw event
 payloads are used. Visible tabs update roughly once per second; hidden tabs
 stop polling. The tail reads at most 64 KiB per update, starts with at most
 512 KiB of backlog, and may skip over older data. Subagent links require an
-explicit, resolvable parent. Shell nodes belong to the agent identified on
+explicit, resolvable parent or an exact join to a recorded task dispatch.
+Shell nodes belong to the agent identified on
 the tool start, or to the session when no agent ID is present. A launch that
 returns a background handle is not proof of process exit. The browser sees
-local node numbers, fixed labels, timestamps, and exit codes, not shell
-arguments, handles, output, or prompts. Arrows show ownership, not context
-transfer; animation shows direction, not traffic.
+local node numbers, recorded session titles and agent display names,
+timestamps, and exit codes, not shell arguments, handles, output, or prompts.
+Unnamed entries are labeled as such. Console input is never accepted by the
+viewer. Arrows show ownership and destination state, not context transfer or
+observed network traffic.
 
 Native session schemas can vary. This prototype does not guarantee parity with
 `/tasks`, live nested coverage, or zero CPU overhead. See the [technical

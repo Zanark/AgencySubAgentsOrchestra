@@ -1,5 +1,17 @@
 # Development journal
 
+## 2026-12-23 — The band needs a conductor
+
+The user could see the brighter arrows, but brightness alone made all work
+look alive. Now only running work has continuous forward motion. A terminal
+outcome gets one sweep and settles. An explicit console prompt asks for
+attention with a breathing border, not more forward motion.
+
+The conductor also needed to be recognizable without opening an inspector.
+Each band names its session, distinguishes the conductor from subagents and
+shells, and gets one optional isolated view. Where Agency does not record a
+display name, the dashboard admits that instead of guessing from the prompt.
+
 ## 2026-12-23 — Work belongs on one canvas
 
 The arrows moved, but the user had to look hard to see them. Brighter,

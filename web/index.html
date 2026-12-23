@@ -27,7 +27,7 @@
           <div id="groups"></div>
           <svg id="edges" aria-label="Observed relationships">
             <defs>
-              <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+              <marker id="arrow" markerWidth="13.5" markerHeight="13.5" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
                 <path d="M0 0 L9 4.5 L0 9 L2 4.5 Z"></path>
               </marker>
             </defs>
@@ -40,8 +40,13 @@
       <div class="canvas-heading"><p class="eyebrow">EXECUTION MAP</p><p id="connection" role="status">Connecting to local viewer...</p>
         <label class="scope-label">Canvas <select id="scope" aria-label="Canvas scope"><option value="">Shared canvas</option></select></label>
       </div>
-      <div class="legend"><span><i class="agent-dot"></i> Subagent</span>
-        <span><i class="shell-dot"></i> Shell</span><span>Arrow = observed owner → work</span></div>
+      <div class="legend" aria-label="Graph legend">
+        <div class="legend-roles"><span class="role-conductor">♛ Conductor</span>
+          <span class="role-agent">◇ Subagent</span><span class="role-shell">&gt;_ Shell</span></div>
+        <div class="legend-states"><span data-phase="running">▶ Running</span><span data-phase="success">✓ Succeeded</span>
+          <span data-phase="failed">✕ Failed</span><span data-phase="waiting">Ⅱ Console input</span>
+          <span data-phase="quiet">− Idle / unknown</span></div>
+      </div>
       <div class="canvas-controls" aria-label="Graph controls">
         <button id="out" type="button" aria-label="Zoom out">−</button>
         <output id="zoom">100%</output>
@@ -68,6 +73,6 @@
       <ol id="activity"></ol>
     </aside>
   </main>
-  <footer><span>PASSIVE · READ ONLY</span><span>Arrows show ownership, not context transfer. Motion shows direction, not traffic.</span></footer>
+  <footer><span>PASSIVE · READ ONLY</span><span>Arrows show ownership, not traffic. Answer requests in the Agency console.</span></footer>
 </body>
 </html>

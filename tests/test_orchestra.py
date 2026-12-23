@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from orchestra import CHUNK, MAX_COMMANDS, MAX_RECORD, WINDOW, Canvas, EventView, Tail
+from orchestra import CHUNK, MAX_COMMANDS, MAX_RECORD, WINDOW, Canvas, EventView, Tail, workspace_name
 
 
 def event(kind, **fields):
@@ -14,7 +14,7 @@ class EventViewTests(unittest.TestCase):
     def test_explicit_parent_only_and_observed_completion(self):
         view = EventView()
         view.accept({"type": "subagent.completed", "agentId": "child", "parentId": "event-id",
-                     "data": {"agentDisplayName": "private name", "toolCallId": "private-id"}})
+                     "data": {"agentDisplayName": "Smoke Test Runner", "toolCallId": "private-id"}})
         self.assertIsNone(view.snapshot()["nodes"][0]["parent"])
         view.accept({"type": "tool.execution_start", "agentId": "parent",
                      "data": {"arguments": {"secret": "private text"}}})
@@ -22,6 +22,7 @@ class EventViewTests(unittest.TestCase):
         snapshot = view.snapshot()
         self.assertEqual(snapshot["nodes"][0]["status"], "Completed")
         self.assertEqual(snapshot["nodes"][0]["parent"], 2)
+        self.assertEqual(snapshot["nodes"][0]["name"], "Smoke Test Runner")
         encoded = json.dumps(snapshot)
         for value in ("private", "child", "event-id"):
             self.assertNotIn(value, encoded)
@@ -31,7 +32,42 @@ class EventViewTests(unittest.TestCase):
         view.accept({"type": "assistant.turn_start"})
         view.accept({"type": "assistant.turn_end", "agentId": "child"})
         self.assertEqual(view.snapshot()["root"], "Active")
-        self.assertEqual(view.snapshot()["nodes"], [])
+        self.assertEqual(view.snapshot()["nodes"][0]["status"], "Turn ended")
+
+    def test_explicit_console_wait_is_scoped_and_resolved_without_exposing_payload(self):
+        view = EventView()
+        view.accept({"type": "tool.execution_start", "agentId": "child",
+                     "data": {"toolName": "powershell", "toolCallId": "call"}})
+        view.accept({"type": "permission.requested", "data": {"requestId": "wait",
+                     "permissionRequest": {"toolCallId": "call", "fullCommandText": "private text"}}})
+        view.accept({"type": "tool.execution_start", "data": {"toolName": "ask_user",
+                     "toolCallId": "ask", "arguments": {"message": "private prompt"}}})
+        snapshot = view.snapshot()
+        self.assertEqual(snapshot["rootAttention"], "Console input")
+        self.assertEqual(snapshot["nodes"][0]["attention"], "Console approval")
+        self.assertEqual(snapshot["commands"][0]["attention"], "Console approval")
+        self.assertNotIn("private", json.dumps(snapshot))
+        view.accept({"type": "permission.completed", "data": {"requestId": "wait"}})
+        view.accept({"type": "tool.execution_complete", "data": {"toolCallId": "ask", "success": True}})
+        snapshot = view.snapshot()
+        self.assertIsNone(snapshot["rootAttention"])
+        self.assertIsNone(snapshot["nodes"][0]["attention"])
+        self.assertIsNone(snapshot["commands"][0]["attention"])
+        self.assertEqual(snapshot["commands"][0]["status"], "Started")
+
+    def test_named_agents_and_exact_dispatch_correlation(self):
+        view = EventView()
+        view.accept({"type": "session.start", "data": {"sessionName": "Release band", "agentName": "Conductor"}})
+        view.accept({"type": "tool.execution_start", "data": {"toolName": "task", "toolCallId": "dispatch"}})
+        view.accept({"type": "subagent.started", "agentId": "child",
+                     "data": {"parentToolCallId": "dispatch", "agentDisplayName": "Build\u202e Captain"}})
+        view.accept({"type": "subagent.completed", "agentId": "child", "data": {"success": False}})
+        view.accept({"type": "assistant.turn_end", "agentId": "child"})
+        result = view.snapshot()
+        self.assertEqual((result["sessionName"], result["rootName"]), ("Release band", "Conductor"))
+        self.assertEqual((result["nodes"][0]["parent"], result["nodes"][0]["name"],
+                          result["nodes"][0]["status"]), (0, "Build Captain", "Failed"))
+        self.assertNotIn("dispatch", json.dumps(result))
 
     def test_shell_launch_and_followup_are_one_owned_node_without_payload(self):
         view = EventView()
@@ -120,6 +156,16 @@ class TailTests(unittest.TestCase):
         self.assertEqual([s["commands"][0]["key"] for s in sessions], ["s1", "s1"])
         self.assertEqual([s["commands"][0]["exitCode"] for s in sessions], [0, 1])
         self.assertNotIn(str(second), json.dumps(sessions))
+
+    def test_workspace_title_reads_only_bounded_top_level_name(self):
+        workspace = self.path.with_name("workspace.yaml")
+        workspace.write_text("cwd: private-path\nname: 'Pilot''s run' # comment\nnested:\n  name: private\n",
+                             encoding="utf-8")
+        self.assertEqual(workspace_name(workspace), "Pilot's run")
+        self.assertEqual(self.tail.snapshot()["sessionName"], "Pilot's run")
+        self.assertNotIn("private", json.dumps(self.tail.snapshot()))
+        workspace.write_text("nested:\n  name: private\n", encoding="utf-8")
+        self.assertIsNone(workspace_name(workspace))
 
 
 if __name__ == "__main__":

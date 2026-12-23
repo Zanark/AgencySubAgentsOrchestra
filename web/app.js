@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const viewport = $("viewport");
 const world = $("world");
 const minimap = $("minimap").firstElementChild;
-const W = 202, H = 72, GAP = 32, PAD = 18, LABEL = 42;
+const W = 246, H = 94, GAP = 36, PAD = 20, LABEL = 48;
 const zoom = {x: 0, y: 0, k: 1};
 const cards = new Map(), frames = new Map(), wires = new Map();
 let positions = new Map(), custom = {}, nodes = new Map(), groups = new Map(), links = new Map();
@@ -12,6 +12,26 @@ let state, snapshot, signature, topology, layoutId, selected, drag, timer, reque
 let scope = "", savedScopes = {}, hiddenNodes = new Set(), collapsed = new Set(), visiblePoints = [];
 let needsLayout = false, didFit = false;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const phases = {
+  running: {symbol: "▶", label: "Running"},
+  success: {symbol: "✓", label: "Succeeded"},
+  failed: {symbol: "✕", label: "Failed"},
+  waiting: {symbol: "Ⅱ", label: "Console input"},
+  quiet: {symbol: "−", label: "Idle / unknown"},
+};
+function phase(node) {
+  if (node.attention) return "waiting";
+  if (["Active", "Started", "Running"].includes(node.status)) return "running";
+  if (node.status === "Completed") return "success";
+  if (["Failed", "Launch failed"].includes(node.status)) return "failed";
+  return "quiet";
+}
+for (const name of Object.keys(phases)) {
+  const marker = $("arrow").cloneNode(true);
+  marker.id = `arrow-${name}`;
+  marker.dataset.phase = name;
+  $("arrow").after(marker);
+}
 
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
@@ -86,22 +106,24 @@ function makeCard(id, node) {
   card.dataset.kind = node.kind;
   card.dataset.id = id;
   card.dataset.drag = id;
-  const icon = el("span", {session: "⌘", agent: "◇", shell: ">_"}[node.kind], "glyph");
+  const icon = el("span", {session: "♛", agent: "◇", shell: ">_"}[node.kind], "glyph");
   icon.setAttribute("aria-hidden", "true");
   const button = el("button");
   button.type = "button";
+  const role = el("span", undefined, "node-role");
   const title = el("span", undefined, "node-title"), status = el("span", undefined, "node-status");
-  button.append(title, status);
+  button.append(role, title, status);
   button.addEventListener("click", () => select(id));
   const pin = pinButton(id);
   card.append(icon, button, pin);
   $("nodes").append(card);
-  return {card, pin, title, status};
+  return {card, pin, role, title, status};
 }
 function makeGroup(id, group) {
   const outline = el("div", undefined, "frame");
   outline.dataset.id = id;
-  if (id === "unlinked") outline.dataset.unlinked = "";
+  if (id.startsWith("unlinked-")) outline.dataset.unlinked = "";
+  if (group.band) outline.dataset.band = "";
   const handle = el("div", undefined, "group-label");
   handle.dataset.drag = id;
   const button = el("button", group.title);
@@ -125,6 +147,9 @@ function makeWire(id, relation) {
   const path = svg("path", `edge${relation.shell ? " shell-edge" : ""}`);
   const flow = svg("path", "flow");
   flow.setAttribute("pathLength", "100");
+  flow.addEventListener("animationend", event => {
+    if (event.animationName === "arrival") delete flow.dataset.arrival;
+  });
   const hit = svg("path", "edge-hit");
   const item = svg("g", "edge-item");
   item.setAttribute("role", "button");
@@ -142,8 +167,8 @@ function makeWire(id, relation) {
 }
 function buildModel() {
   nodes = new Map(state.items.map(node => [node.id, node]));
-  const roots = state.items.filter(n => n.kind === "session" || n.id === scope).map(n => n.id);
-  const children = new Map(), unlinked = [];
+  const roots = state.items.filter(n => n.kind === "session").map(n => n.id);
+  const children = new Map(), unlinked = new Map();
   links = new Map();
   for (const node of nodes.values()) {
     if (roots.includes(node.id)) continue;
@@ -154,7 +179,8 @@ function buildModel() {
       ancestor = nodes.get(ancestor).parent ?? null;
     }
     if (!nodes.has(node.parent) || ancestor !== null) {
-      unlinked.push(node.id);
+      if (!unlinked.has(node.sourceId)) unlinked.set(node.sourceId, []);
+      unlinked.get(node.sourceId).push(node.id);
       continue;
     }
     if (!children.has(node.parent)) children.set(node.parent, []);
@@ -165,20 +191,26 @@ function buildModel() {
   function gather(roots) {
     return roots.flatMap(id => [id, ...gather(children.get(id) || [])]);
   }
-  function grouping(id, title, roots) {
-    const group = {id, title, roots, members: gather(roots)};
+  function grouping(id, title, roots, band = false) {
+    const group = {id, title, roots, members: gather(roots), band};
     groups.set(id, group);
     return group;
   }
-  const orphanGroup = unlinked.length && grouping("unlinked", "UNLINKED WORK", unlinked);
+  const bands = roots.map(root => {
+    const orphans = unlinked.get(nodes.get(root).sourceId) ?? [];
+    const unlinkedGroup = orphans.length ? grouping(`unlinked-${root}`, "UNLINKED", orphans) : null;
+    const node = nodes.get(root);
+    return {root, unlinkedGroup, group: grouping(`band-${root}`, `BAND ${node.sourceId}: ${node.sessionName}`,
+      [root, ...orphans], true)};
+  });
   for (const [id, kids] of children) {
     const agents = kids.filter(key => nodes.get(key).kind === "agent");
     if (agents.length) grouping(`group-${id}`, "SUBAGENTS", agents);
   }
-  return {children, orphanGroup, roots};
+  return {children, bands};
 }
 
-function autoLayout({children, orphanGroup, roots}) {
+function autoLayout({children, bands}) {
   function row(blocks, columns) {
     const points = [];
     let y = 0, width = 0;
@@ -206,15 +238,20 @@ function autoLayout({children, orphanGroup, roots}) {
     if (group) blocks.push(cluster(group));
     if (commands.length) blocks.push(row(commands.map(branch), 3));
     const below = row(blocks, 2);
-    const w = Math.max(W, below.w), lead = blocks.length ? H + 68 : 0;
+    const w = Math.max(W, below.w), lead = blocks.length ? H + 54 : 0;
     return {w, h: blocks.length ? lead + below.h : H,
       points: [{id, x: (w - W) / 2, y: 0},
         ...below.points.map(p => ({id: p.id, x: p.x, y: p.y + lead}))]};
   }
-  const anchor = positions.get(roots[0]);
-  const blocks = roots.map(branch);
-  if (orphanGroup) blocks.push(cluster(orphanGroup));
-  const grid = row(blocks, 3);
+  const anchor = positions.get(bands[0]?.root);
+  const blocks = bands.map(({root, unlinkedGroup}) => {
+    const children = [branch(root)];
+    if (unlinkedGroup) children.push(cluster(unlinkedGroup));
+    const content = row(children, 2);
+    return {w: content.w + 2 * PAD, h: content.h + LABEL + PAD,
+      points: content.points.map(p => ({...p, x: p.x + PAD, y: p.y + LABEL}))};
+  });
+  const grid = row(blocks, 2);
   const x = (anchor?.x ?? 0) - (grid.points[0]?.x ?? 0);
   const points = grid.points.map(p => ({...p, x: p.x + x}));
   positions = new Map(points.map(p => {
@@ -241,9 +278,28 @@ function refresh() {
   }
   for (const [id, node] of nodes) {
     const card = cards.get(id);
+    const step = phase(node);
+    const edge = wires.get(`edge-${id}`);
+    const arrived = !hiddenNodes.has(id) && motion && !document.hidden &&
+      ["running", "waiting"].includes(card.card.dataset.phase) && (step === "success" || step === "failed") &&
+      state.source !== "Catching up";
+    if (edge) {
+      edge.item.dataset.phase = step;
+      edge.path.setAttribute("marker-end", `url(#arrow-${step})`);
+      if (arrived) edge.flow.dataset.arrival = "";
+      else if (card.card.dataset.phase !== step) delete edge.flow.dataset.arrival;
+    }
+    updateGroups();
+    paintView();
+    card.card.dataset.phase = step;
+    card.role.textContent = {session: "Conductor", agent: "Subagent", shell: "Shell session"}[node.kind];
     card.title.textContent = node.cardTitle ?? node.title;
-    card.status.textContent = node.sourceLabel ? `${node.status} · ${node.sourceLabel}` : node.status;
-    card.status.dataset.status = node.status;
+    card.title.title = node.title;
+    const status = step === "quiet" ? ({Observed: "Status unknown", "Session observed": "Idle",
+      "Turn ended": "Idle · turn ended", "Exit pending": "Exit unconfirmed"}[node.status] ?? node.status) :
+      (node.attention === "Console approval" ? "Console approval" : phases[step].label);
+    card.status.textContent = `${phases[step].symbol} ${status}`;
+    card.status.title = status;
   }
   needsLayout = false;
   if (!didFit && bounds) {
@@ -282,7 +338,8 @@ function draw() {
     if (groupRects.has(id)) return groupRects.get(id);
     const group = groups.get(id);
     const inner = union(group.members.flatMap(member => groups.has(`group-${member}`) ?
-      [positions.get(member), measure(`group-${member}`)] : [positions.get(member)]));
+      [positions.get(member), measure(`group-${member}`)] : [positions.get(member)]).concat(
+        group.band && groups.has(`unlinked-${group.roots[0]}`) ? [measure(`unlinked-${group.roots[0]}`)] : []));
     const rect = {x: inner.x - PAD, y: inner.y - LABEL, w: inner.w + 2 * PAD, h: inner.h + LABEL + PAD};
     groupRects.set(id, rect);
     return rect;
@@ -300,7 +357,6 @@ function draw() {
     box(group.outline, rect);
     box(group.handle, {x: rect.x + 10, y: rect.y + 8});
     visibleFrames.push(folded ? {x: rect.x + 10, y: rect.y + 8, w: 215, h: 38} : rect);
-    group.button.textContent = folded ? `${groups.get(id).title} · ${groups.get(id).members.length}` : groups.get(id).title;
     group.fold.textContent = folded ? "+" : "−";
     group.fold.setAttribute("aria-expanded", String(!folded));
     group.fold.setAttribute("aria-label", `${folded ? "Expand" : "Collapse"} ${groups.get(id).title}`);
@@ -318,9 +374,34 @@ function draw() {
   bounds = union([...visiblePoints, ...visibleFrames]);
   $("collapse").disabled = ![...groups.keys()].some(id => !collapsed.has(id));
   $("expand").disabled = ![...groups.keys()].some(id => collapsed.has(id));
+  updateGroups();
   paintView();
 }
 
+function updateGroups() {
+  for (const [id, model] of groups) {
+    const button = frames.get(id).button;
+    const title = collapsed.has(id) ? `${model.title} · ${model.members.length} nodes` : model.title;
+    if (!model.band) {
+      button.textContent = title;
+      continue;
+    }
+    const statuses = model.members.map(key => phase(nodes.get(key)));
+    const text = el("span", title, "band-name");
+    const counts = ["running", "waiting", "failed", "success"].flatMap(step => {
+      const count = statuses.filter(value => value === step).length;
+      if (!count) return [];
+      const badge = el("span", `${phases[step].symbol} ${count}`, "band-count");
+      badge.dataset.phase = step;
+      badge.title = `${count} ${phases[step].label.toLowerCase()}`;
+      badge.setAttribute("aria-label", badge.title);
+      return [badge];
+    });
+    button.replaceChildren(text, ...counts);
+    button.title = title;
+    button.classList.add("band-header");
+  }
+}
 function paintView() {
   world.style.transform = `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.k})`;
   viewport.style.backgroundPosition = `${zoom.x % 24}px ${zoom.y % 24}px`;
@@ -335,7 +416,7 @@ function paintView() {
   ctx.clearRect(0, 0, w, h);
   for (const [id, p] of positions) {
     if (hiddenNodes.has(id)) continue;
-    ctx.fillStyle = css.getPropertyValue(nodes.get(id).kind === "shell" ? "--shell" : "--agent");
+    ctx.fillStyle = css.getPropertyValue(`--state-${phase(nodes.get(id))}`);
     ctx.fillRect(dx + p.x * k, dy + p.y * k, W * k, H * k);
   }
   ctx.strokeStyle = css.getPropertyValue("--muted");
@@ -344,10 +425,10 @@ function paintView() {
 }
 function fit() {
   if (!bounds) return;
-  const w = viewport.clientWidth, h = viewport.clientHeight;
-  const k = Math.min(1.25, (w - 55) / bounds.w, (h - 225) / bounds.h);
+  const w = viewport.clientWidth, h = viewport.clientHeight, top = w <= 1050 ? 136 : 100;
+  const k = Math.min(1.25, (w - 55) / bounds.w, (h - top - 128) / bounds.h);
   Object.assign(zoom, {k, x: (w - bounds.w * k) / 2 - bounds.x * k,
-    y: 91 + (h - 225 - bounds.h * k) / 2 - bounds.y * k});
+    y: top + (h - top - 128 - bounds.h * k) / 2 - bounds.y * k});
   paintView();
 }
 function scale(factor, x = viewport.clientWidth / 2, y = viewport.clientHeight / 2) {
@@ -372,11 +453,15 @@ function renderSelection() {
   if (node?.kind === "agent") detail = `${node.status}. ${linkOwner(node.id)}`;
   if (node?.kind === "shell") detail = `${node.status}${node.exitCode == null ? "" : ` · Exit code ${node.exitCode}`}. ` +
     `${linkOwner(node.id)} Command text and output are not sent to this page.`;
+  if (node?.kind === "session" && node.sessionName) detail = `${node.sessionName}. ${detail}`;
+  if (node?.attention) detail = `Waiting for ${node.attention.toLowerCase()}. Respond in the Agency console. ${detail}`;
   if (node?.lastActivity) detail += ` Last event: ${new Date(node.lastActivity).toLocaleTimeString()}.`;
-  if (group) detail = selected === "unlinked" ? "No supported owner event links these roots to the session graph." :
-    `${group.roots.length} explicitly linked subagent(s), with their observed work.`;
+  if (group) detail = group.band ? `${group.members.length} observed nodes from the same Agency session. ` +
+    "Unlinked work belongs to this session, but its immediate owner is unknown." :
+    selected.startsWith("unlinked-") ? "No supported owner event links these roots to another node." :
+      `${group.roots.length} explicitly linked subagent(s), with their observed work.`;
   if (link) detail = `${nodes.get(link.from).title} → ${nodes.get(link.to).title}. ` +
-    `${link.shell ? "Observed shell owner." : "Explicit parent-agent relationship."} Direction is not a context handoff.`;
+    `${link.shell ? "Observed shell owner." : "Observed agent owner."} The line reflects the destination's state, not traffic.`;
   $("details").textContent = detail;
   const commands = [...nodes.values()].filter(n => n.kind === "shell");
   const terminal = commands.filter(cmd => ["Completed", "Failed", "Stopped"].includes(cmd.status)).length;
@@ -526,7 +611,9 @@ $("theme").onclick = () => {
 };
 let motion = reduced.matches ? false : read("orchestra.motion") !== false;
 function applyMotion() {
-  world.classList.toggle("paused", !motion || document.hidden);
+  const paused = !motion || document.hidden;
+  world.classList.toggle("paused", paused);
+  if (paused) for (const {flow} of wires.values()) delete flow.dataset.arrival;
   $("motion").textContent = motion ? "Pause motion" : "Play motion";
 }
 $("motion").onclick = () => {
@@ -544,16 +631,15 @@ applyMotion();
 function mergeSessions(sessions) {
   const items = [], recent = [];
   sessions.forEach((session, index) => {
-    const sourceLabel = sessions.length > 1 ? `S${index + 1}` : "";
-    const label = sourceLabel ? ` · ${sourceLabel}` : "";
+    const sourceId = index + 1;
     const key = value => value == null ? null : `${index + 1}:${value}`;
-    items.push({id: key(0), kind: "session", parent: null, cardTitle: sourceLabel ? `Session ${index + 1}` : undefined,
-      title: `Agency session${sessions.length > 1 ? ` ${index + 1}` : ""}`, status: session.root});
-    for (const agent of session.nodes) items.push({...agent, id: key(agent.key), parent: key(agent.parent),
-      kind: "agent", title: `Subagent ${agent.key}${label}`, cardTitle: `Subagent ${agent.key}`, sourceLabel});
-    for (const cmd of session.commands) items.push({...cmd, id: key(cmd.key), parent: key(cmd.parent),
-      kind: "shell", title: `${cmd.shell} ${cmd.key.slice(1)}${label}`,
-      cardTitle: `${cmd.shell} ${cmd.key.slice(1)}`, sourceLabel});
+    const sessionName = session.sessionName || `Unnamed session ${sourceId}`;
+    items.push({id: key(0), sourceId, kind: "session", parent: null, sessionName,
+      title: session.rootName || sessionName, status: session.root, attention: session.rootAttention});
+    for (const agent of session.nodes) items.push({...agent, id: key(agent.key), sourceId, parent: key(agent.parent),
+      kind: "agent", title: agent.name || `Unnamed subagent ${agent.key}`});
+    for (const cmd of session.commands) items.push({...cmd, id: key(cmd.key), sourceId, parent: key(cmd.parent),
+      kind: "shell", title: `${cmd.shell} ${cmd.key.slice(1)}`});
     for (const entry of session.recent) recent.push({...entry, node: key(entry.node)});
   });
   const time = entry => entry.time ? Date.parse(entry.time) : 0;
@@ -562,31 +648,20 @@ function mergeSessions(sessions) {
 }
 function applyScope() {
   const {items, recent} = snapshot;
-  const available = items.filter(n => n.kind !== "shell");
+  const available = items.filter(n => n.kind === "session");
   if (scope && !available.some(n => n.id === scope)) {
     scope = "";
     restoreScope();
   }
-  const options = [["", "Shared canvas"], ...available.map(n => [n.id, n.title])];
+  const options = [["", "Shared canvas"], ...available.map(n => [n.id, n.sessionName])];
   const picker = $("scope");
   if (JSON.stringify(options) !== picker.dataset.options) {
     picker.replaceChildren(...options.map(([id, title]) => new Option(title, id)));
     picker.dataset.options = JSON.stringify(options);
   }
   picker.value = scope;
-  const ancestry = new Map(items.map(n => [n.id, n.parent]));
-  function belongs(id) {
-    if (!scope) return true;
-    const seen = new Set();
-    while (id && !seen.has(id)) {
-      if (id === scope) return true;
-      seen.add(id);
-      id = ancestry.get(id);
-    }
-    return false;
-  }
-  const members = items.filter(n => belongs(n.id) || (scope.endsWith(":0") &&
-    n.id.split(":")[0] === scope.split(":")[0]));
+  const source = available.find(item => item.id === scope)?.sourceId;
+  const members = items.filter(n => !source || n.sourceId === source);
   const keys = new Set(members.map(n => n.id));
   state = {...snapshot, items: members, recent: recent.filter(entry => keys.has(entry.node)).slice(0, 50)};
   refresh();

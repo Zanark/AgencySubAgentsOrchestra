@@ -40,8 +40,15 @@ when the motion cue is paused. They never claim a context transfer.
 Several explicitly selected session logs can feed one canvas. Each keeps its
 own tail, cache, event reducer, and local identifiers. The browser prefixes
 identifiers by source before joining the pictures, so two shell calls with
-the same local key remain different cards. Isolating a session or subagent
-changes the projection and view layout, not the underlying logs or activity.
+the same local key remain different cards. An isolated canvas is for a
+conductor and its entire session, not a standalone subagent.
+
+The arrival sweep runs only after a visible node changes from running or
+waiting to a terminal outcome. Initial snapshots show already-ended nodes
+in their settled state. An explicit console request creates an attention
+state until its matching completion (or the enclosing turn ends); a
+background launch with no exit observation is not evidence of input or of a
+currently live process. The viewer cannot respond to a prompt or approval.
 
 ## The reader's invariant
 
