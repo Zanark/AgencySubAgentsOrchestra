@@ -1,0 +1,17 @@
+Status: Ongoing
+Milestone: Evidence ledger
+Dependencies: None
+Purpose: Record engineering decisions and their evidence without claiming acceptance.
+
+Tasks:
+- Record implementation and evidence at coherent milestones.
+
+Acceptance criteria:
+- Keep native observations, fixture results, and user acceptance separate.
+
+Completion evidence:
+- README.md, docs/book, docs/journal, and the two numbered delivery workstreams.
+
+Completion log:
+- 2026-12-23: Chose passive local JSONL observation over a sender-side hook
+  or socket. The intended UDP-like property is no producer dependency.

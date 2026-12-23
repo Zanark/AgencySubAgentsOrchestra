@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "title": "Agency Subagents Orchestra",
+  "subtitle": "The first development notebook",
+  "author": "Agency Subagents Orchestra",
+  "edition": "prototype-001",
+  "audience": "private-local",
+  "displayOffset": "+05:30",
+  "cutoff": "2026-12-23T20:16:41+05:30",
+  "scopeNote": "Date-only entries about the first local prototype and its canvas replacement. This is not a transcript or a native compatibility report.",
+  "sources": [
+    {"id": "story", "path": "docs/journal/README.md", "description": "First-party narrative and scope"},
+    {"id": "prototype", "path": "README.md", "description": "Prototype interface and scope"},
+    {"id": "limits", "path": "docs/book/01-observation/README.md", "description": "Observed lifecycle and passive reader limits"}
+  ],
+  "coverage": [
+    {"sourceId": "story", "locator": "2026-12-23 entries", "entryIds": ["canvas-replacement", "first-observer"], "note": "The two prototypes and the feedback that changed the design."},
+    {"sourceId": "prototype", "locator": "Try it", "entryIds": ["canvas-replacement"], "note": "Canvas features and demo states."},
+    {"sourceId": "limits", "locator": "Follow an event", "entryIds": ["canvas-replacement", "first-observer"], "note": "Ownership and background exit distinctions; overhead is not established."}
+  ],
+  "entries": [
+    {
+      "id": "canvas-replacement",
+      "when": "2026-12-23",
+      "heading": "The list wasn't the map",
+      "paragraphs": [
+        "The first graph was more like a table of contents than the Conductor canvas the user had pointed to. It told you that a child belonged under a parent, but you couldn't drag it away, pin it in place, or follow a curve to see where a branch went. The user rejected it and asked for shell commands in the picture as well.",
+        "That made the next question obvious: what counts as a finished command? A PowerShell launch can return a handle while the process is still working. Calling it finished would make the canvas look more certain than the evidence. A subsequent read can update the same card with the real exit status. The command text and output do not need to be on the page.",
+        "The replacement used an actual canvas, with grouped work and arrows the reader could pause. It left unlinked roots by themselves rather than drawing a convincing but unsupported line. Edge could demonstrate the interaction on fictional events. What an ordinary native subagent run reveals, and what this costs alongside busy work, remain separate questions."
+      ],
+      "evidence": [
+        {"sourceId": "story", "locator": "The list wasn't the map"},
+        {"sourceId": "prototype", "locator": "Try it"},
+        {"sourceId": "limits", "locator": "Follow an event"}
+      ],
+      "capabilities": [
+        {"state": "verified", "text": "The synthetic demo displayed shell commands and subagents on the same interactive canvas."},
+        {"state": "planned", "text": "Native subagent parity and measured reader overhead remain open."}
+      ]
+    },
+    {
+      "id": "first-observer",
+      "when": "2026-12-23",
+      "heading": "The dashboard the agents never notice",
+      "paragraphs": [
+        "The first demo put a movie-night plan on Conductor's graph. One branch picked the snacks, another settled the schedule, and a review button decided what happened next. It made the handoff visible. But when we looked back at an Agency session, its agents weren't on that graph: they weren't running inside Conductor.",
+        "That gap defined the new project. The dashboard should have something to look at, but an agent shouldn't have to check whether the dashboard is listening. A sender-side hook would add another thing for Agency to run. Instead, the prototype tails the event log Agency already writes. If the viewer falls behind, the picture can lose history. The session doesn't wait for a retry.",
+        "The browser rendered a fictional parent and two children, one already completed. That was enough to show the interaction without carrying a private transcript into the project. It wasn't enough to claim that all real Agency sessions produce the same events. That leaves a useful next experiment: compare the tree with Agency during a real nested run, then measure what observing it actually costs."
+      ],
+      "evidence": [
+        {"sourceId": "story", "locator": "2026-12-23 entry"},
+        {"sourceId": "limits", "locator": "The reader's invariant"}
+      ],
+      "capabilities": [
+        {"state": "verified", "text": "The local browser rendered a nested synthetic graph."},
+        {"state": "planned", "text": "Native lifecycle parity and measured overhead remain open."}
+      ]
+    }
+  ]
+}

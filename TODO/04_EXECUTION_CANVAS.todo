@@ -1,0 +1,28 @@
+Status: Done
+Milestone: Interactive execution canvas
+Dependencies: 01_PASSIVE_VIEWER.todo
+GitHub issue: https://github.com/Zanark/AgencySubAgentsOrchestra/issues/3
+Purpose: Replace the rejected outline with a usable graph of subagents and shell commands.
+
+Tasks:
+- Build a vertical canvas with grouped scopes, directional arrows, drag and pin,
+  minimap, pan and zoom, and an event inspector.
+- Surface observed shell ownership and exit status without exposing payloads.
+
+Acceptance criteria:
+- The same canvas shows subagents and their shell work.
+- Observed ownership is distinct from unknown links and context transfer.
+- The viewer remains outside the agent execution path and supports reduced motion.
+
+Completion evidence:
+- Edge exercised grouped nodes, directional arrows, drag, pin and reload,
+  zoom, fit, minimap, inspector, and motion settings.
+- Appending synthetic events updated an existing background shell and added
+  a new card while preserving the pinned position.
+- Reducer tests verify shell correlation, unknown starts, bounded inventory,
+  payload exclusion, and unchanged passive tail behavior.
+- No claim of user visual acceptance, native subagent parity, or measured overhead.
+
+Completion log:
+- 2026-12-23: Replaced the outline after the user requested a Conductor-style
+  graph and explicitly included shell commands.

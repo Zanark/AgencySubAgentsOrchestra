@@ -1,0 +1,54 @@
+# 1. Watch without joining the run
+
+How can a dashboard draw what an agent is doing without becoming something the
+agent has to keep alive? By reading evidence the agent host already writes,
+instead of asking the host to send another message.
+
+```mermaid
+flowchart TD
+    A[Agency session] -->|existing log write| B[Local events.jsonl]
+    B -->|bounded read only| C[Viewer tail and event reducer]
+    C -->|allowlisted loopback snapshot| D[Browser graph and timeline]
+```
+
+The arrows carry data, not commands. There is no arrow back to Agency.
+The browser may use HTTP over TCP, but reliability or backpressure on that link
+never reaches the producer.
+
+## Follow an event
+
+The demo's parent agent starts, then a child starts with an explicit
+`parentAgentId`. `EventView` maps them to viewer-local numbers. The browser
+connects the cards using those numbers, and a later child completion updates
+the child's status. Native `parentId` alone is not used: it can identify a
+previous event, not the agent that spawned this one.
+
+A PowerShell start creates a terminal card beneath its recorded owner. The
+tool call ID joins the start and return; a background shell handle can join
+a later read or stop to the same card. These identifiers stay in the local
+reducer. A launch may return while the command is still running, so an
+observed handle without an exit is **Exit pending**, not **Completed**.
+If the start is outside the tail window, an unmatched end does not invent a
+command card. The bounded command inventory prioritizes keeping active work.
+
+The browser lays out the graph top-to-bottom. Group borders surround linked
+subagents and their observed work; unlinked roots get a separate area, not a
+made-up arrow from the session. Status updates reuse existing cards; drag and
+pin changes are local to the browser. The lines show recorded ownership even
+when the motion cue is paused. They never claim a context transfer.
+
+## The reader's invariant
+
+`Tail` keeps a byte offset and at most one bounded unfinished line. It advances
+by at most 64 KiB per read and parses only through the last newline, so a
+partial write cannot become a fake event. Missing data can make the picture
+incomplete; it cannot slow Agency by forcing it to retry. The process still
+shares CPU and disk with Agency, so measuring overhead remains necessary.
+
+**Try a changed condition:** Imagine the viewer opens after more than 512 KiB
+of events have accumulated. Can it confidently place a child whose parent's
+start is outside that window?
+
+**Answer:** No. It skips the partial record at the new starting offset, marks
+the history partial, and leaves an agent unlinked if its parent is absent.
+That is more useful than an apparently complete but invented graph.

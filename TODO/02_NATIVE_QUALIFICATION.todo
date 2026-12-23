@@ -1,0 +1,21 @@
+Status: Todo
+Milestone: Native compatibility and measured overhead
+Dependencies: 01_PASSIVE_VIEWER.todo
+GitHub issue: https://github.com/Zanark/AgencySubAgentsOrchestra/issues/2
+Purpose: Validate real subagent trees and quantify the effect of observing them.
+
+Tasks:
+- Compare an opted-in parallel and nested run against Agency /tasks.
+- Establish which event shapes prove spawn, nesting, waiting, and completion.
+- Check resume, missed data, and stale-session behavior.
+- Compare elapsed time and CPU with the viewer absent, visible, and hidden.
+
+Acceptance criteria:
+- Report observed coverage and unsupported states with reproducible evidence.
+- Publish median and tail latency and CPU deltas under defined conditions.
+
+Completion evidence:
+- Pending a controlled, representative native run and benchmark.
+
+Completion log:
+- 2026-12-23: Scoped separately from the synthetic prototype.

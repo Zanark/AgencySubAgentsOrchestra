@@ -1,0 +1,24 @@
+Status: Done (prototype)
+Milestone: First local prototype
+Dependencies: None
+GitHub issue: https://github.com/Zanark/AgencySubAgentsOrchestra/issues/1
+Purpose: Visualize one selected Agency session without requiring Agency to
+send events, wait for the viewer, or change configuration.
+
+Tasks:
+- Read the existing JSONL incrementally and expose a reduced state on loopback.
+- Show an agent tree and activity, including a bundled synthetic example.
+
+Acceptance criteria:
+- No source file writes, callbacks, hooks, prompts, or network collection.
+- Preserve partial lines and cap work per request; do not expose raw payloads.
+- Serve an inspectable graph and timeline from the supplied fixture.
+
+Completion evidence:
+- tests/test_orchestra.py; examples/orchestra.jsonl; README.md.
+- Five focused tests passed. Edge rendered the nested fixture, and the
+  loopback server rejected an unexpected Host header with HTTP 403.
+
+Completion log:
+- 2026-12-23: Implemented the first local viewer; native and performance
+  qualification are explicitly tracked separately.

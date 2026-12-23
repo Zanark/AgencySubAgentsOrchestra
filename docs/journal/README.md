@@ -1,0 +1,39 @@
+# Development journal
+
+## 2026-12-23 — The list wasn't the map
+
+The first viewer could tell a parent from a child, but it read like an outline.
+The user could not move a branch, pin it for comparison, or follow a real
+arrow across a canvas. They also wanted shell commands in the same picture:
+looking at an agent without the commands it launches only told half the story.
+
+PowerShell added a wrinkle. A launch can hand back a shell handle before the
+process has exited. The new canvas gives that command one card and leaves its
+exit pending until later evidence says otherwise. It puts commands under the
+observed owner and leaves unlinked subagents in their own area. Moving those
+cards changes the view, not the run.
+
+Edge exercised the interactive demo. Whether every native subagent relationship
+is available in the log, and what the viewer costs under load, are still open.
+
+## 2026-12-23 — The dashboard that the agents never notice
+
+The first demo used Conductor to show a movie-night plan spreading across two
+nodes, then taking a branch after a review. The dashboard made the handoff
+visible. But it couldn't see the agents already running in Agency: those
+agents weren't part of a Conductor run.
+
+The new project's direction came from that gap. The viewer should get the
+benefit of a diagram without putting another component in the agent's path.
+Instead of wiring up a sender or a hook, the prototype reads the host's
+existing log and drops everything the graph doesn't need. That puts the
+burden of falling behind on the viewer, where it belongs.
+
+The bundled example gives the graph a parent and two children without
+borrowing a private transcript. The remaining question is what this build of
+Agency actually records during a nested live run, and how much shared CPU and
+I/O the viewer uses when the session is busy. Those remain qualification work,
+not claims made by the demo.
+
+Evidence: `examples/orchestra.jsonl`, `tests/test_orchestra.py`, and
+`TODO/02_NATIVE_QUALIFICATION.todo`.

@@ -1,0 +1,12 @@
+{"type":"session.start","timestamp":"2026-01-01T10:00:00Z","data":{}}
+{"type":"assistant.turn_start","timestamp":"2026-01-01T10:00:01Z","data":{}}
+{"type":"subagent.started","timestamp":"2026-01-01T10:00:02Z","agentId":"demo-parent","data":{}}
+{"type":"subagent.started","timestamp":"2026-01-01T10:00:03Z","agentId":"demo-child","data":{"parentAgentId":"demo-parent"}}
+{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:04Z","agentId":"demo-child","data":{"toolName":"powershell","toolCallId":"demo-ps"}}
+{"type":"tool.execution_complete","timestamp":"2026-01-01T10:00:05Z","agentId":"demo-child","data":{"toolCallId":"demo-ps","success":true,"shellExecution":{"exitCode":0}}}
+{"type":"subagent.completed","timestamp":"2026-01-01T10:00:05Z","agentId":"demo-child","data":{}}
+{"type":"subagent.started","timestamp":"2026-01-01T10:00:06Z","agentId":"demo-other","data":{"parentAgentId":"demo-parent"}}
+{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:07Z","agentId":"demo-other","data":{"toolName":"powershell","toolCallId":"demo-background"}}
+{"type":"tool.execution_complete","timestamp":"2026-01-01T10:00:08Z","agentId":"demo-other","data":{"toolCallId":"demo-background","success":true,"result":{"structuredContent":{"shellId":"demo-handle"}}}}
+{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:09Z","data":{"toolName":"powershell","toolCallId":"demo-root-shell"}}
+{"type":"tool.execution_complete","timestamp":"2026-01-01T10:00:10Z","data":{"toolCallId":"demo-root-shell","success":false,"shellExecution":{"exitCode":1}}}

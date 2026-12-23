@@ -1,0 +1,11 @@
+Agency Subagents Orchestra
+==========================
+Project: https://github.com/users/Zanark/projects/25
+
+01_PASSIVE_VIEWER.todo - First local prototype
+02_NATIVE_QUALIFICATION.todo - Native lifecycle and overhead qualification
+03_DEVELOPMENT_LEDGER.todo - Ongoing evidence ledger (not an issue)
+04_EXECUTION_CANVAS.todo - Subagent and shell execution graph
+
+Tracking: finite workstreams 01, 02, and 04 map to issues 1, 2, and 3.
+This initial reconciliation is manual; no background sync is configured.
