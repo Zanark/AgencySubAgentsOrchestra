@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 315" role="img" aria-labelledby="title">
+  <title id="title">Agency Subagents Orchestra</title>
+  <defs>
+    <pattern id="dots" width="19" height="19" patternUnits="userSpaceOnUse">
+      <circle cx="9.5" cy="9.5" r="1.3" fill="#4998a5" opacity=".34"/>
+    </pattern>
+    <radialGradient id="pool">
+      <stop stop-color="#124454"/>
+      <stop offset="1" stop-color="#04151d"/>
+    </radialGradient>
+    <linearGradient id="flow">
+      <stop stop-color="#5ecee7" stop-opacity=".12"/>
+      <stop offset=".76" stop-color="#5ecee7"/>
+      <stop offset="1" stop-color="#deffff"/>
+    </linearGradient>
+    <linearGradient id="metal" x2="0" y2="1">
+      <stop stop-color="#173a45"/>
+      <stop offset="1" stop-color="#0b232d"/>
+    </linearGradient>
+    <filter id="glow" x="-.6" y="-.6" width="2.2" height="2.2">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1 9 5 1 9 3 5Z" fill="#91ebf4"/>
+    </marker>
+    <g id="shell">
+      <rect width="99" height="48" rx="10" fill="url(#metal)" stroke="currentColor" stroke-width="1.5"/>
+      <path d="m18 18 7 6-7 6m14 0h8M53 19h28m-28 10h17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" opacity=".83"/>
+    </g>
+    <g id="agent">
+      <rect width="143" height="60" rx="12" fill="url(#metal)" stroke="currentColor" stroke-width="2"/>
+      <path d="m27 20 9 10-9 10-9-10Z" fill="none" stroke="currentColor" stroke-width="2.5"/>
+      <path d="M52 24h66M52 36h41" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".62"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="1198" height="313" rx="25" fill="url(#pool)" stroke="#245966" stroke-width="2"/>
+  <rect x="2" y="2" width="1196" height="311" rx="24" fill="url(#dots)"/>
+  <path d="M159 32h882a20 20 0 0 1 20 20v211a20 20 0 0 1-20 20H159a20 20 0 0 1-20-20V52a20 20 0 0 1 20-20Z"
+        fill="none" stroke="#55949d" stroke-opacity=".4" stroke-dasharray="5 8"/>
+  <g fill="none" stroke="#70cadc" stroke-opacity=".67" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M548 102c-54 0-54 39-132 39h-93"/>
+    <path d="M652 102c54 0 54 39 132 39h93"/>
+    <path d="M600 145v58"/>
+    <path d="M246 171c0 47 93 19 93 57"/>
+    <path d="M948 171c0 47-93 19-93 57"/>
+  </g>
+  <g fill="none" stroke="url(#flow)" stroke-width="4" stroke-linecap="round" filter="url(#glow)">
+    <path d="M465 134q-22 8-53 7h-47"/>
+    <path d="M734 134q22 8 53 7h47"/>
+    <path d="M600 161v26"/>
+    <path d="M267 200q20 6 41 8"/>
+    <path d="M933 197q-25 8-44 10"/>
+  </g>
+  <use href="#agent" x="176" y="112" color="#cdb3ff"/>
+  <use href="#agent" x="881" y="112" color="#cdb3ff"/>
+  <use href="#shell" x="289" y="231" color="#f58a99"/>
+  <use href="#shell" x="550" y="209" color="#ffce76"/>
+  <use href="#shell" x="805" y="231" color="#8cf6a6"/>
+  <g transform="translate(548 40)">
+    <rect width="104" height="104" rx="25" fill="#0b343f" stroke="#62d1e1" stroke-width="2"/>
+    <rect x="4" y="4" width="96" height="96" rx="22" fill="url(#dots)"/>
+    <g fill="none" stroke-width="3" stroke-linecap="round">
+      <path d="M52 39v9q0 10-10 10h-9q-10 0-10 11v4" stroke="#54e3f0"/>
+      <path d="M52 39v34" stroke="#ffd076"/>
+      <path d="M52 39v9q0 10 10 10h9q10 0 10 11v4" stroke="#8cf6a6"/>
+      <path d="M40 58h-6q-6 0-9 6m27-16v10m12 0h6q6 0 9 6" stroke="#effffc" filter="url(#glow)"/>
+    </g>
+    <path d="m18 68 5 7 5-7Zm29 0 5 7 5-7Zm29 0 5 7 5-7Z" fill="#dcfff8"/>
+    <rect x="37" y="21" width="30" height="18" rx="6" fill="#ffda85"/>
+    <path d="m46 27 6 6 6-6" fill="none" stroke="#604207" stroke-width="2" stroke-linecap="round"/>
+    <rect x="14" y="76" width="18" height="12" rx="3" fill="#124b57" stroke="#49deed"/>
+    <rect x="43" y="76" width="18" height="12" rx="3" fill="#503c2f" stroke="#ffd076"/>
+    <rect x="72" y="76" width="18" height="12" rx="3" fill="#175044" stroke="#78ed9c"/>
+  </g>
+</svg>

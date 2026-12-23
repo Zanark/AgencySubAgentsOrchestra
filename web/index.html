@@ -4,12 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agency Subagents Orchestra</title>
+  <link rel="icon" type="image/svg+xml" href="/orchestra-mark.svg">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/card-filters.css">
+  <script defer src="/card-filters.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
   <header class="masthead">
-    <div class="brand"><span class="brand-icon" aria-hidden="true">⌘</span><div>
+    <div class="brand"><img class="brand-icon" src="/orchestra-mark.svg" width="36" height="36" alt=""><div>
       <p class="eyebrow">AGENCY / LOCAL OBSERVER</p><h1>Subagents Orchestra</h1>
     </div></div>
     <div class="header-actions">
@@ -26,11 +29,12 @@
         </fieldset>
       </details>
       <details class="motion-settings">
-        <summary>Shell view</summary>
+        <summary>Card groups</summary>
         <fieldset>
-          <legend>Shell cards</legend>
+          <legend>Card visibility and grouping</legend>
           <label><input id="show-shells" type="checkbox" checked> Show shell cards</label>
-          <label><input id="group-shells" type="checkbox"> Group shells by conductor</label>
+          <label><input id="group-shells" type="checkbox"> Group shells by owner</label>
+          <label><input id="group-failures" type="checkbox"> Group failures by owner</label>
         </fieldset>
       </details>
       <button id="theme" type="button" role="switch" aria-label="Harbor Daylight" aria-checked="false" title="Switch to Harbor Daylight">
@@ -60,7 +64,7 @@
       </div>
       <div class="legend" aria-label="Graph legend">
         <div class="legend-roles"><span class="role-conductor">♛ Conductor</span>
-          <span class="role-agent">◇ Subagent</span><span class="role-shell">&gt;_ Shell</span></div>
+          <span class="role-agent">◇ Agent / subagent</span><span class="role-shell">&gt;_ Shell</span></div>
         <div class="legend-states"><span data-phase="running">▶ Running</span><span data-phase="success">✓ Succeeded</span>
           <span data-phase="failed">✕ Failed</span><span data-phase="waiting">Ⅱ Console input</span>
           <span data-phase="quiet">− Idle / unknown</span></div>

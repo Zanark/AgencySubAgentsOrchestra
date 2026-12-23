@@ -1,5 +1,18 @@
 # Development journal
 
+## 2026-12-23 — The cards became the controls
+
+The user clarified what grouping meant: replace work with one counted
+card per recorded owner, not one large shell section for the band. Clicking
+opens just that owner's work. Failed work gets the same treatment.
+The user also wanted category filters with independent states, no headings
+above the outcome lanes, and section drags that survive a reflow. Hovering
+the section header now reveals which members it moves.
+
+The README became a wordless gallery. Its banner echoes the graph, and its
+GIFs capture working controls on fictional data rather than showing the
+private session that prompted the improvements.
+
 ## 2026-12-23 — Every shell had a number, but none had a job
 
 The real run filled the canvas with nearly identical PowerShell cards.

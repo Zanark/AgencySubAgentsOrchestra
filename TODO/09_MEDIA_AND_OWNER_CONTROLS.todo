@@ -1,0 +1,26 @@
+Status: Done
+Milestone: Visual gallery and granular canvas controls
+Dependencies: 08_READABLE_LIVE_VIEW.todo
+GitHub issue: https://github.com/Zanark/AgencySubAgentsOrchestra/issues/8
+Purpose: Demonstrate the application visually and let users control crowded owner sections.
+
+Tasks:
+- Replace the README prose with a wordless banner and feature GIFs.
+- Use a connected dotted-graph mark in the app and as its favicon.
+- Group shell or failed work into expandable count cards by recorded owner.
+- Add an aligned category/state filter grid, remove lane headings, and persist highlighted section drags.
+
+Acceptance criteria:
+- Every README item is a banner or an animated GIF backed by fictional data.
+- Group cards never merge work with different owners. Filters do not require restarting Agency.
+- A section drag persists through reflow; hovering its header highlights its members.
+
+Completion evidence:
+- Reviewed the wordless banner and eight looping GIFs captured from fictional sessions.
+- Edge verified owner-scoped expansion, section highlight and drag persistence through reload, and independent role/state filtering.
+- Edge verified that the filter grid fits both themes and a 360px viewport, preserves state when switching off a category, and resets all filters.
+- All 15 backend tests passed.
+
+Completion log:
+- 2026-12-23: Replaced the whole-band shell summary after user clarified that
+  conductors and subagents should each get their own expandable count cards.

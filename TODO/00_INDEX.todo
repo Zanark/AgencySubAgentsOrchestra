@@ -10,6 +10,7 @@ Project: https://github.com/users/Zanark/projects/25
 06_CONDUCTOR_STATES.todo - Named conductor bands and event-backed status cues
 07_FIRST_RELEASE.todo - Illustrated documentation and v0.1.0 release
 08_READABLE_LIVE_VIEW.todo - Status lanes, shell visibility and timeline
+09_MEDIA_AND_OWNER_CONTROLS.todo - Media-only README and per-owner canvas controls
 
-Tracking: finite workstreams 01, 02, 04, 05, 06, 07, and 08 map to issues 1–7.
+Tracking: finite workstreams 01, 02, 04, 05, 06, 07, 08, and 09 map to issues 1–8.
 This initial reconciliation is manual; no background sync is configured.

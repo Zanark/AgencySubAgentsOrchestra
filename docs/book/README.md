@@ -1,7 +1,10 @@
 # Technical book: An orchestra with no conductor wire
 
 **Reader:** someone who can run Python but has not built a live event viewer.
-**Scope:** the v0.1.0 local viewer; supplied examples and screenshots are fictional.
+**Scope:** the local viewer through the current media gallery. Supplied examples
+and captures are fictional; the v0.1.0 archive is unchanged.
+
+Start with the [quick start](../quick-start.md) to launch the viewer.
 
 1. [Watch without joining the run](01-observation/README.md) — follow one event
    from disk to a graph and see how the reader bounds its work.

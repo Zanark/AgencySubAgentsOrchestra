@@ -47,22 +47,35 @@ For a busy canvas, collapse groups, choose a conductor, or pause animation.
 
 On the current canvas, the conductor is above its band. Unpinned work is
 filed by observed state: failures on the left, live and unconfirmed work
-in the middle, and successes on the right. Cards keep their owner arrows
+in the middle, and successes on the right, with no lane headings.
+Cards keep their owner arrows
 even when they move to a new lane. Shell cards are compact; conductor and
 subagent cards occupy about twice the area. A pinned card stays where you
 put it. The next layout reserves that space rather than drawing over it;
 unpinned drags are temporary and can reset when the lanes reflow.
+Moving a section by its header is different: its placement persists within
+that viewer across reflows and page reloads. Hover or hold the header to
+highlight its bounds and member cards.
 
 ![Harbor Daylight execution map with failed, active and successful lanes and a timeline with named tasks and outcomes](../../media/status-lanes-harbor-daylight.png)
 
-*Current synthetic demo. Smaller PowerShell cards show the recorded task
+*Earlier synthetic status-lane demo. Smaller PowerShell cards show the recorded task
 descriptions, and active console requests rise to the top of Activity.*
 
-Use **Shell view → Group shells by conductor** to see a single summary arrow
-per band. Open the group to see separate failure, in-progress or unconfirmed,
-and success lanes; the arrow groups work, not ownership. A pinned shell
-keeps its existing position. Turning off **Show shell cards** hides shell
-cards and their connectors without removing their events from Activity.
+In **Card groups**, turn on **Group shells by owner** or **Group failures by
+owner**. Each conductor, agent, or subagent gets its own collapsed card
+with a count and a single incoming summary arrow. Click the counted card
+to open its contents. Unknown owners are never grouped together by guesswork.
+If both groupings are on, failed shells go in their owner's failures card
+so they never appear twice. Pins retain their coordinates. Turning off
+**Show shell cards** hides shells and their connectors without removing
+their events from Activity.
+
+In **Card filters**, turn a whole category on or off, or pick statuses within
+that category. **Agents** are linked directly to a conductor; **Subagents**
+are nested or have an unconfirmed owner. Filtering an owner hides its
+connector, not otherwise matching cards. The filter doesn't change Agency
+or the activity feed.
 
 Use **Motion settings** to disable just **Succeeded**, **Failed**, **Running**,
 or **Console input / approval**. The static arrows and outcome markers remain.

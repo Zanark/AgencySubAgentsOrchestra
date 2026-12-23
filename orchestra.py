@@ -487,6 +487,9 @@ class Canvas:
 def handler(tail):
     assets = {
         "/": ("text/html; charset=utf-8", (ROOT / "web" / "index.html").read_bytes()),
+        "/orchestra-mark.svg": ("image/svg+xml", (ROOT / "web" / "orchestra-mark.svg").read_bytes()),
+        "/card-filters.js": ("text/javascript; charset=utf-8", (ROOT / "web" / "card-filters.js").read_bytes()),
+        "/card-filters.css": ("text/css; charset=utf-8", (ROOT / "web" / "card-filters.css").read_bytes()),
         "/app.js": ("text/javascript; charset=utf-8", (ROOT / "web" / "app.js").read_bytes()),
         "/style.css": ("text/css; charset=utf-8", (ROOT / "web" / "style.css").read_bytes()),
     }

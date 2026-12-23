@@ -3,22 +3,40 @@
   "title": "Agency Subagents Orchestra",
   "subtitle": "The first development notebook",
   "author": "Agency Subagents Orchestra",
-  "edition": "release-001",
+  "edition": "gallery-001",
   "audience": "private-local",
   "displayOffset": "+05:30",
-  "cutoff": "2026-12-23T22:05:19+05:30",
-  "scopeNote": "Date-only entries from the prototype to the v0.1.0 release candidate. This is not a transcript or a native compatibility report.",
+  "cutoff": "2026-12-23T22:41:18+05:30",
+  "scopeNote": "Date-only entries from the prototype through the visual gallery and canvas revisions. Not a transcript or a native compatibility report.",
   "sources": [
     {"id": "story", "path": "docs/journal/README.md", "description": "First-party narrative and scope"},
-    {"id": "prototype", "path": "README.md", "description": "Prototype interface and scope"},
+    {"id": "prototype", "path": "docs/quick-start.md", "description": "Viewer interface and scope"},
     {"id": "limits", "path": "docs/book/01-observation/README.md", "description": "Observed lifecycle and passive reader limits"}
   ],
   "coverage": [
-    {"sourceId": "story", "locator": "2026-12-23 entries", "entryIds": ["readable-outcomes", "canvas-replacement", "first-observer"], "note": "Rejected approaches, verified changes and user acceptance of the revised motion."},
-    {"sourceId": "prototype", "locator": "Try it", "entryIds": ["readable-outcomes", "canvas-replacement"], "note": "Canvas features and demo states."},
+    {"sourceId": "story", "locator": "2026-12-23 entries", "entryIds": ["owner-cards", "readable-outcomes", "canvas-replacement", "first-observer"], "note": "Rejected approaches, user corrections and scope of observed behavior."},
+    {"sourceId": "prototype", "locator": "Explore", "entryIds": ["owner-cards", "readable-outcomes", "canvas-replacement"], "note": "Canvas features and operating guide."},
     {"sourceId": "limits", "locator": "Follow an event", "entryIds": ["canvas-replacement", "first-observer"], "note": "Ownership and background exit distinctions; overhead is not established."}
   ],
   "entries": [
+    {
+      "id": "owner-cards",
+      "when": "2026-12-23",
+      "heading": "When the card became the control",
+      "paragraphs": [
+        "The first grouping pass answered the wrong question. It gathered every shell in a band behind one link, but the user needed to open the work of one conductor or one subagent at a time. The count card now tells you who owns the work and how much is inside before you expand it. Failures get the same treatment.",
+        "The user wanted the lanes to read through placement and color, not labels. They also showed the header that jumped back after a move. Dragging a header now saves the section placement; hovering it reveals which cards belong to that section. The new category filters let the user hide an entire role or one state without changing the execution.",
+        "The README took the same direction: show the interaction rather than explain it twice. The setup prose moved into the guide while the visual gallery drew only on fictional local records."
+      ],
+      "evidence": [
+        {"sourceId": "story", "locator": "The cards became the controls"},
+        {"sourceId": "prototype", "locator": "Explore"}
+      ],
+      "capabilities": [
+        {"state": "implemented", "text": "Expandable count cards use recorded owners, and category filters leave execution untouched."},
+        {"state": "verified", "text": "An isolated browser exercised a section drag, hover highlight and persistence after reflow."}
+      ]
+    },
     {
       "id": "readable-outcomes",
       "when": "2026-12-23",
@@ -31,7 +49,7 @@
       "evidence": [
         {"sourceId": "story", "locator": "A red line still doesn't tell the story"},
         {"sourceId": "story", "locator": "The demo became something we could use here"},
-        {"sourceId": "prototype", "locator": "Try it"}
+        {"sourceId": "prototype", "locator": "Explore"}
       ],
       "capabilities": [
         {"state": "verified", "text": "Edge exercised the three distinct outcome animations and reduced-motion behavior."},

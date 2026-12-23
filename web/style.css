@@ -62,8 +62,7 @@ button:hover { border-color: var(--agent); }
     transition: color 390ms ease, background-color 390ms ease, border-color 390ms ease, stroke 390ms ease;
   }
 }
-.brand-icon { display: grid; place-items: center; width: 36px; height: 36px; font-size: 22px;
-  color: var(--agent); background: var(--group); border: 1px solid var(--border); border-radius: 10px; }
+.brand-icon { display: block; flex: none; }
 .pill { border: 1px solid var(--line); border-radius: 20px; padding: 4px 10px;
   font: 600 11px var(--mono); color: var(--shell); }
 main { display: grid; grid-template-columns: minmax(0, 1fr) var(--inspector-width, 300px); min-height: 0; }
@@ -154,22 +153,34 @@ marker path { fill: var(--phase-color, var(--wire)); }
 .frame[data-unlinked] { background: transparent; border-color: var(--line); }
 .frame[data-band] { background: color-mix(in srgb, var(--role-conductor) 3%, transparent);
   border: 2px solid color-mix(in srgb, var(--role-conductor) 68%, var(--canvas)); }
-.frame[data-shell-group] { background: color-mix(in srgb, var(--role-shell) 5%, transparent);
+.frame[data-aggregate="shell"] { background: color-mix(in srgb, var(--role-shell) 5%, transparent);
   border-color: var(--role-shell); }
+.frame[data-aggregate="failed"] { background: color-mix(in srgb, var(--state-failed) 5%, transparent);
+  border-color: var(--state-failed); }
+.aggregate-card { position: absolute; --aggregate-color: var(--role-shell); }
+.aggregate-card[data-aggregate="failed"] { --aggregate-color: var(--state-failed); }
+.aggregate-card button { width: 100%; height: 100%; display: grid; align-items: center;
+  grid-template-columns: 35px minmax(0, 1fr) 22px; gap: 8px; text-align: left;
+  border: 2px solid var(--aggregate-color); border-left-width: 6px; border-radius: 9px;
+  background: color-mix(in srgb, var(--aggregate-color) 7%, var(--panel)); }
+.aggregate-card .glyph { --role-color: var(--aggregate-color); font-size: 15px; }
+.aggregate-label { min-width: 0; }
+.aggregate-label strong, .aggregate-label small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.aggregate-label small { color: var(--muted); font: 11px var(--mono); }
+.aggregate-toggle { color: var(--aggregate-color); font: 700 20px var(--mono); text-align: center; }
 .group-label { position: absolute; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .group-label button:first-child { color: var(--agent); font: 700 10px var(--mono); cursor: grab; padding: 5px; }
-.group-label button:first-child:not(.band-header):not(.shell-group-header) {
+.group-label button:first-child:not(.band-header) {
   max-width: 290px; overflow: hidden; text-overflow: ellipsis; }
 .group-label[data-folded] { border: 1px dashed var(--border); background: var(--group); border-radius: 8px; padding: 4px; }
 .group-label .fold, .group-label .pin { padding: 2px 4px; color: var(--agent); }
 .group-label .band-header { display: flex; align-items: center; gap: 5px; color: var(--role-conductor); }
-.group-label .shell-group-header { display: flex; align-items: center; gap: 8px; color: var(--role-shell);
-  font-size: 13px; cursor: pointer; }
 .band-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .band-count { color: var(--phase-color); }
-.lane-strip { position: absolute; pointer-events: none; }
-.lane-strip span { position: absolute; padding: 4px 10px 6px; border-bottom: 2px solid currentColor;
-  color: var(--phase-color); font: 800 15px var(--mono); text-transform: uppercase; }
+.frame[data-highlighted] { border: 2px solid var(--agent);
+  background: color-mix(in srgb, var(--agent) 9%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--agent) 32%, transparent); }
+.card[data-section-member] { outline: 2px solid var(--agent); outline-offset: 3px; }
 .card { position: absolute; display: grid; grid-template-columns: 35px minmax(0, 1fr) auto;
   align-items: center; gap: 10px; padding: 12px;
   background: color-mix(in srgb, var(--phase-color) 7%, var(--card));
