@@ -39,6 +39,68 @@ function read(key) {
 function save(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Optional browser storage. */ }
 }
+
+const divider = $("inspector-divider");
+const workspace = divider.closest("main");
+const defaultInspectorWidth = 300, minInspectorWidth = 240;
+const storedWidth = read("orchestra.inspectorWidth");
+let preferredWidth = Number.isFinite(storedWidth) ? storedWidth : defaultInspectorWidth;
+let resizeDrag;
+const maxInspectorWidth = () => Math.max(minInspectorWidth,
+  Math.floor(Math.min(workspace.clientWidth * .6, workspace.clientWidth - 360)));
+function sizeInspector(width) {
+  const max = maxInspectorWidth();
+  const applied = Math.round(Math.min(max, Math.max(minInspectorWidth, width)));
+  workspace.style.setProperty("--inspector-width", `${applied}px`);
+  divider.setAttribute("aria-valuemax", max);
+  divider.setAttribute("aria-valuenow", applied);
+  divider.setAttribute("aria-valuetext", `${applied} pixels`);
+  return applied;
+}
+function saveInspector(width) {
+  preferredWidth = sizeInspector(width);
+  save("orchestra.inspectorWidth", preferredWidth);
+}
+divider.addEventListener("pointerdown", event => {
+  if (event.button !== 0 || resizeDrag) return;
+  resizeDrag = {id: event.pointerId, x: event.clientX, width: $("inspector").getBoundingClientRect().width};
+  divider.classList.add("resizing");
+  document.body.classList.add("inspector-resizing");
+});
+window.addEventListener("pointermove", event => {
+  if (resizeDrag?.id !== event.pointerId) return;
+  if (!event.buttons && event.pointerType === "mouse") finishInspectorResize();
+  else sizeInspector(resizeDrag.width + resizeDrag.x - event.clientX);
+});
+function finishInspectorResize(event) {
+  if (!resizeDrag || (event && resizeDrag.id !== event.pointerId)) return;
+  if (event?.type === "pointercancel") sizeInspector(preferredWidth);
+  else {
+    const width = Number(divider.getAttribute("aria-valuenow"));
+    if (width !== resizeDrag.width) saveInspector(width);
+  }
+  resizeDrag = null;
+  divider.classList.remove("resizing");
+  document.body.classList.remove("inspector-resizing");
+}
+for (const event of ["pointerup", "pointercancel"]) {
+  window.addEventListener(event, finishInspectorResize);
+}
+window.addEventListener("blur", () => finishInspectorResize());
+divider.addEventListener("dblclick", () => saveInspector(defaultInspectorWidth));
+divider.addEventListener("keydown", event => {
+  const current = Number(divider.getAttribute("aria-valuenow")), step = event.shiftKey ? 64 : 16;
+  const width = {ArrowLeft: current + step, ArrowRight: current - step, Home: minInspectorWidth,
+    End: maxInspectorWidth()}[event.key];
+  if (width === undefined) return;
+  event.preventDefault();
+  saveInspector(width);
+});
+window.addEventListener("resize", () => {
+  if (!resizeDrag) sizeInspector(preferredWidth);
+});
+sizeInspector(preferredWidth);
+
 function el(tag, text, cls) {
   const result = document.createElement(tag);
   if (text !== undefined) result.textContent = text;

@@ -27,6 +27,9 @@ breathing border means an explicit input or approval is waiting in the
 Agency console. Idle, stopped and unconfirmed states stay quiet. Pause
 motion at any time; reduced-motion browsers start paused.
 
+Drag the inspector divider left or right to resize the sidebar. Focus the
+divider to use the arrow keys, or double-click it to restore the default.
+
 To opt into observing a local Agency session, copy its UUID from `/session id`:
 
 ```powershell

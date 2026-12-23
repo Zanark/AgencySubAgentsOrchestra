@@ -65,7 +65,7 @@ button:hover { border-color: var(--agent); }
   color: var(--agent); background: var(--group); border: 1px solid var(--border); border-radius: 10px; }
 .pill { border: 1px solid var(--line); border-radius: 20px; padding: 4px 10px;
   font: 600 11px var(--mono); color: var(--shell); }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) var(--inspector-width, 300px); min-height: 0; }
 .canvas-panel { position: relative; min-height: 560px; isolation: isolate; overflow: hidden; }
 #viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab;
   background-color: var(--canvas); background-image: radial-gradient(var(--dots) 1px, transparent 1px);
@@ -158,8 +158,14 @@ button:disabled { opacity: .48; cursor: default; }
   border: 1px solid var(--line); border-radius: 9px; }
 #minimap { display: block; padding: 0; margin-top: 3px; overflow: hidden; }
 #minimap canvas { display: block; width: 170px; height: 92px; }
-aside { background: var(--panel); border-left: 1px solid var(--line); display: flex;
-  flex-direction: column; min-height: 0; }
+aside { position: relative; background: var(--panel); border-left: 1px solid var(--line); display: flex;
+  flex-direction: column; min-height: 0; min-width: 0; overflow-wrap: anywhere; }
+#inspector-divider { position: absolute; z-index: 4; left: -7px; top: 0; bottom: 0; width: 13px;
+  cursor: col-resize; touch-action: none; }
+#inspector-divider::after { content: ""; position: absolute; left: 5px; width: 3px; inset-block: 0; }
+#inspector-divider:is(:hover, :focus-visible, .resizing)::after { background: var(--agent); }
+#inspector-divider:focus-visible { outline-offset: -2px; }
+body.inspector-resizing, body.inspector-resizing * { cursor: col-resize !important; user-select: none; }
 .inspect { padding: 16px; border-bottom: 1px solid var(--line); }
 .inspect-header, .activity-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #details, .activity-header span, #activity small { color: var(--muted); font-size: 12px; }
@@ -178,6 +184,7 @@ footer { border-top: 1px solid var(--line); letter-spacing: .045em; padding-bloc
   main { grid-template-columns: 1fr; }
   .canvas-panel { min-height: max(540px, 72dvh); }
   aside { border-left: 0; border-top: 1px solid var(--line); }
+  #inspector-divider { display: none; }
   #activity { flex: auto; max-height: 320px; }
   .masthead, footer { padding-inline: 9px; }
   .brand, .header-actions { gap: 5px; }
