@@ -1,5 +1,19 @@
 # Development journal
 
+## 2026-12-23 — Every shell had a number, but none had a job
+
+The real run filled the canvas with nearly identical PowerShell cards.
+Numbers could identify a card, but not explain what it was doing. Successful
+paths also kept replaying long after the user needed to watch them. The next
+pass kept the shell's recorded description as an explicit local opt-in,
+separated outcomes into lanes, and made it possible to mute success without
+losing the animation on a failure or a console request.
+
+Parallel agents helped test the live map and research the activity feed.
+The feed now keeps a launch and its observed result together instead of
+printing two generic entries. Shells can be hidden or collected behind
+one conductor-to-group arrow; the individual owner remains in the Inspector.
+
 ## 2026-12-23 — The demo became something we could use here
 
 The user approved the new motion and asked for an illustrated release. Before

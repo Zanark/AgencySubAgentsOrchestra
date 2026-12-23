@@ -3,11 +3,11 @@
 {"type":"tool.execution_start","timestamp":"2026-01-01T10:00:02Z","data":{"toolName":"task","toolCallId":"demo-dispatch"}}
 {"type":"subagent.started","timestamp":"2026-01-01T10:00:03Z","agentId":"demo-parent","data":{"parentToolCallId":"demo-dispatch","agentDisplayName":"Build Captain"}}
 {"type":"subagent.started","timestamp":"2026-01-01T10:00:04Z","agentId":"demo-child","data":{"parentAgentId":"demo-parent","agentDisplayName":"Smoke Test Runner"}}
-{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:05Z","agentId":"demo-child","data":{"toolName":"powershell","toolCallId":"demo-ps"}}
+{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:05Z","agentId":"demo-child","data":{"toolName":"powershell","toolCallId":"demo-ps","arguments":{"description":"Run the rehearsal tests"}}}
 {"type":"tool.execution_complete","timestamp":"2026-01-01T10:00:06Z","agentId":"demo-child","data":{"toolCallId":"demo-ps","success":true,"shellExecution":{"exitCode":0}}}
 {"type":"subagent.completed","timestamp":"2026-01-01T10:00:07Z","agentId":"demo-child","data":{}}
 {"type":"subagent.started","timestamp":"2026-01-01T10:00:08Z","agentId":"demo-other","data":{"parentAgentId":"demo-parent","agentDisplayName":"Artifact Inspector"}}
-{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:09Z","agentId":"demo-other","data":{"toolName":"powershell","toolCallId":"demo-approval-shell"}}
+{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:09Z","agentId":"demo-other","data":{"toolName":"powershell","toolCallId":"demo-approval-shell","arguments":{"description":"Approve the rehearsal export"}}}
 {"type":"permission.requested","timestamp":"2026-01-01T10:00:10Z","data":{"requestId":"demo-permission","permissionRequest":{"toolCallId":"demo-approval-shell"}}}
-{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:11Z","data":{"toolName":"powershell","toolCallId":"demo-root-shell"}}
+{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:11Z","data":{"toolName":"powershell","toolCallId":"demo-root-shell","arguments":{"description":"Check the rehearsal output folder"}}}
 {"type":"tool.execution_complete","timestamp":"2026-01-01T10:00:12Z","data":{"toolCallId":"demo-root-shell","success":false,"shellExecution":{"exitCode":1}}}

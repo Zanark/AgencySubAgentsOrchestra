@@ -1,0 +1,29 @@
+Status: Done
+Milestone: Organize a busy live canvas
+Dependencies: 06_CONDUCTOR_STATES.todo, 07_FIRST_RELEASE.todo
+GitHub issue: https://github.com/Zanark/AgencySubAgentsOrchestra/issues/7
+Purpose: Keep the conductor and meaningful work visible on a crowded canvas.
+
+Tasks:
+- Arrange unpinned work by status, reserve pinned spaces, and use compact,
+  optionally named shell cards.
+- Add shell hiding, per-conductor shell summary arrows, and per-state motion controls.
+- Consolidate repeated lifecycle lines into action, actor, and outcome.
+
+Acceptance criteria:
+- Cards do not overlap during automatic layout, and pins survive status changes.
+- Hidden or grouped shell links and independently disabled animations behave
+  as selected without changing Agent/Agency execution.
+- The activity feed never needs raw commands, tool output, or prompts.
+
+Completion evidence:
+- Isolated Edge test with 45 cards: no overlaps, one summary arrow per band
+  in grouped mode, preserved pin across state change and grouping, persisted
+  toggles, independent animation disable, and working collapse/expand.
+- Backend tests check private argument exclusion, grouped lifecycle outcome
+  wording, and original actor attribution. The live v0.1.0 viewer also
+  observed both requested native subagent launches.
+
+Completion log:
+- 2026-12-23: Verified the new layout and preferences against the crowded
+  synthetic fixture and kept a separate preview for the active session.

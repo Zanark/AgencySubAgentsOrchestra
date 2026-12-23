@@ -9,6 +9,7 @@ Project: https://github.com/users/Zanark/projects/25
 05_SHARED_CANVAS.todo - Shared and isolated views, glowing arrows, and themes
 06_CONDUCTOR_STATES.todo - Named conductor bands and event-backed status cues
 07_FIRST_RELEASE.todo - Illustrated documentation and v0.1.0 release
+08_READABLE_LIVE_VIEW.todo - Status lanes, shell visibility and timeline
 
-Tracking: finite workstreams 01, 02, 04, 05, 06, and 07 map to issues 1–6.
+Tracking: finite workstreams 01, 02, 04, 05, 06, 07, and 08 map to issues 1–7.
 This initial reconciliation is manual; no background sync is configured.

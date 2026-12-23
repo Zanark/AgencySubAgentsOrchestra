@@ -15,6 +15,24 @@
     <div class="header-actions">
       <span id="mode" class="pill">Local</span>
       <button id="motion" type="button">Pause motion</button>
+      <details class="motion-settings">
+        <summary>Motion settings</summary>
+        <fieldset id="motion-states">
+          <legend>Animate by state</legend>
+          <label><input type="checkbox" value="running" checked> Running</label>
+          <label><input type="checkbox" value="success" checked> Succeeded</label>
+          <label><input type="checkbox" value="failed" checked> Failed</label>
+          <label><input type="checkbox" value="waiting" checked> Console input / approval</label>
+        </fieldset>
+      </details>
+      <details class="motion-settings">
+        <summary>Shell view</summary>
+        <fieldset>
+          <legend>Shell cards</legend>
+          <label><input id="show-shells" type="checkbox" checked> Show shell cards</label>
+          <label><input id="group-shells" type="checkbox"> Group shells by conductor</label>
+        </fieldset>
+      </details>
       <button id="theme" type="button" role="switch" aria-label="Harbor Daylight" aria-checked="false" title="Switch to Harbor Daylight">
         <span class="theme-sky" aria-hidden="true"><span class="theme-moon">☾</span><span class="theme-sun">☀</span><span class="theme-horizon"></span></span>
       </button>
@@ -72,7 +90,8 @@
         <p id="details">Select an agent, command, group, or arrow to inspect it.</p>
         <div id="counts" class="counts"></div>
       </div>
-      <div class="activity-header"><h3>Activity</h3><span>Newest first</span></div>
+      <div class="activity-header"><h3>Activity</h3>
+        <label><input id="routine-activity" type="checkbox"> Routine tools</label></div>
       <ol id="activity"></ol>
     </aside>
   </main>

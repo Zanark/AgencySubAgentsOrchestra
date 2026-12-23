@@ -1,5 +1,5 @@
 {"type":"session.start","timestamp":"2026-01-01T10:00:02Z","data":{"sessionName":"Tide Report","agentDisplayName":"Reporting Conductor"}}
 {"type":"assistant.turn_start","timestamp":"2026-01-01T10:00:03Z","data":{}}
-{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:04Z","data":{"toolName":"powershell","toolCallId":"demo-root-shell"}}
+{"type":"tool.execution_start","timestamp":"2026-01-01T10:00:04Z","data":{"toolName":"powershell","toolCallId":"demo-root-shell","arguments":{"description":"Check the stage inventory"}}}
 {"type":"tool.execution_complete","timestamp":"2026-01-01T10:00:08Z","data":{"toolCallId":"demo-root-shell","success":true,"shellExecution":{"exitCode":0}}}
 {"type":"assistant.turn_end","timestamp":"2026-01-01T10:00:12Z","data":{}}

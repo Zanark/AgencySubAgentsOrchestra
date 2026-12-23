@@ -31,7 +31,7 @@ private even though prompts and command contents are not sent to the browser.
 
 ![Synthetic conductor bands with nested work on a dark shared canvas](../../media/shared-canvas-deepseafoam.png)
 
-*DeepSeaFoam demo: the first conductor's band includes a successful test,
+*v0.1.0 DeepSeaFoam demo: the first conductor's band includes a successful test,
 a failed shell, and a console approval. The second band is independent.*
 
 | What you see | What it means |
@@ -44,6 +44,42 @@ a failed shell, and a console approval. The second band is independent.*
 
 Select a card or arrow for evidence. Drag the divider to widen the Inspector.
 For a busy canvas, collapse groups, choose a conductor, or pause animation.
+
+On the current canvas, the conductor is above its band. Unpinned work is
+filed by observed state: failures on the left, live and unconfirmed work
+in the middle, and successes on the right. Cards keep their owner arrows
+even when they move to a new lane. Shell cards are compact; conductor and
+subagent cards occupy about twice the area. A pinned card stays where you
+put it. The next layout reserves that space rather than drawing over it;
+unpinned drags are temporary and can reset when the lanes reflow.
+
+![Harbor Daylight execution map with failed, active and successful lanes and a timeline with named tasks and outcomes](../../media/status-lanes-harbor-daylight.png)
+
+*Current synthetic demo. Smaller PowerShell cards show the recorded task
+descriptions, and active console requests rise to the top of Activity.*
+
+Use **Shell view → Group shells by conductor** to see a single summary arrow
+per band. Open the group to see separate failure, in-progress or unconfirmed,
+and success lanes; the arrow groups work, not ownership. A pinned shell
+keeps its existing position. Turning off **Show shell cards** hides shell
+cards and their connectors without removing their events from Activity.
+
+Use **Motion settings** to disable just **Succeeded**, **Failed**, **Running**,
+or **Console input / approval**. The static arrows and outcome markers remain.
+Turning off success also disables its celebration. Both menus remember your
+choices in that browser. **Pause motion** still stops all animation.
+
+Activity consolidates a known start and result under the actor that started
+the action. The console request remains distinct from the shell outcome:
+a launch can return before the command exits, and a closed request does
+not prove approval. Enable **Routine tools** to include low-level reads and
+searches otherwise hidden from the normal view.
+
+To see recorded tool descriptions instead of numbered shell placeholders,
+start the local viewer with `--shell-labels`. The demo enables them for its
+fictional records. Live descriptions can contain private text: only opt in
+on a trusted screen. When the log has no description, the viewer says so;
+it never substitutes raw command text or output.
 
 ![Synthetic approval selected with its console-only instruction and event list](../../media/approval-harbor-daylight.png)
 

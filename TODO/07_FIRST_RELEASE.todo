@@ -1,4 +1,4 @@
-Status: In Progress
+Status: Done
 Milestone: v0.1.0 public release
 Dependencies: 06_CONDUCTOR_STATES.todo
 GitHub issue: https://github.com/Zanark/AgencySubAgentsOrchestra/issues/6
@@ -15,6 +15,8 @@ Acceptance criteria:
 
 Completion evidence:
 - README and documentation embed reviewed dark and light synthetic screenshots.
+- Published v0.1.0 at 6b2ff9475e773a22b642ca9e78024a5d4bb917a0. Verified the
+  extracted demo and that the downloaded ZIP and SHA-256 sidecar match.
 
 Completion log:
 - 2026-12-23: The user accepted the outcome animations and requested a

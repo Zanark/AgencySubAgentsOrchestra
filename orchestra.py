@@ -26,6 +26,18 @@ SHELLS = {"powershell": "PowerShell", "bash": "Bash"}
 SHELL_ACTIONS = {"read_powershell": "read", "read_bash": "read",
                  "stop_powershell": "stop", "stop_bash": "stop"}
 DISPATCH_TOOLS = {"task", "functions.task"}
+TOOL_ACTIONS = {
+    "apply_patch": ("Edit files", False),
+    "view": ("Inspect a file or directory", True),
+    "rg": ("Search file contents", True),
+    "glob": ("Find files", True),
+    "lsp": ("Inspect code symbols", True),
+    "web_fetch": ("Fetch a web page", True),
+    "web_search": ("Search the web", True),
+    "read_agent": ("Check a subagent's work", True),
+    "write_agent": ("Send a subagent a message", False),
+    "sql": ("Query session data", True),
+}
 EVENTS = {
     "subagent.started": "Started",
     "subagent.completed": "Completed",
@@ -90,7 +102,7 @@ def workspace_name(path):
 
 
 class EventView:
-    def __init__(self):
+    def __init__(self, shell_labels=False):
         self.agents = {}
         self.commands = {}
         self.handles = {}
@@ -102,11 +114,13 @@ class EventView:
         self.waits = {}
         self.layout_id = uuid4().hex
         self.recent = deque(maxlen=50)
+        self.activity_calls = {}
         self.root = "Observed"
         self.session_name = None
         self.root_name = None
         self.omitted = False
         self.commands_omitted = False
+        self.shell_labels = shell_labels
 
     def shell_event(self, kind, data, owner, when):
         call = identifier(data.get("toolCallId"))
@@ -131,6 +145,11 @@ class EventView:
                 self.commands[call] = {"key": f"s{self.command_sequence}", "parent": owner,
                                        "shell": SHELLS[name], "status": "Started",
                                        "started": when, "lastActivity": when, "exitCode": None}
+                args = data.get("arguments")
+                if self.shell_labels and isinstance(args, dict):
+                    label = display_name(args.get("description"))
+                    if label:
+                        self.commands[call]["label"] = label
                 self.record_shell(self.commands[call], when)
                 return True
             elif name in SHELL_ACTIONS:
@@ -175,7 +194,54 @@ class EventView:
 
     def record_shell(self, command, when):
         command["lastActivity"] = when or command["lastActivity"]
-        self.recent.append({"node": command["key"], "activity": f"Shell: {command['status']}", "time": when})
+        outcome = {
+            "Started": "Running",
+            "Completed": "Succeeded",
+            "Failed": f"Failed · exit code {command['exitCode']}",
+            "Stopped": "Stopped",
+            "Launch failed": "Could not start",
+            "Exit pending": "Launch returned · exit unconfirmed",
+            "Exit unknown": "No exit status recorded",
+        }[command["status"]]
+        self.record_activity(("shell", command["key"]), command["key"], command.get("label") or
+                             f"Run {command['shell']} task", outcome, when, actor=command["parent"])
+
+    def record_activity(self, key, node, action, outcome, when, routine=False, *, actor=None):
+        for row in self.recent:
+            if row["_key"] == key:
+                self.recent.remove(row)
+                break
+        if len(self.recent) == self.recent.maxlen:
+            evict = next((row for row in self.recent if row["routine"]), None)
+            if evict is None and not routine:
+                evict = next((row for row in self.recent if not row["outcome"].startswith("Waiting")), None)
+            if evict is not None:
+                self.recent.remove(evict)
+            elif routine:
+                return
+        self.recent.append({"_key": key, "node": node, "owner": node if actor is None else actor,
+                            "activity": action, "outcome": outcome,
+                            "time": when, "routine": routine})
+
+    def tool_activity(self, kind, data, owner, when):
+        call = identifier(data.get("toolCallId"))
+        raw_name = data.get("toolName")
+        name = raw_name.removeprefix("functions.") if isinstance(raw_name, str) else None
+        if name in {"task", "ask_user", *SHELL_ACTIONS}:
+            return
+        if kind == "tool.execution_start":
+            action, routine = TOOL_ACTIONS.get(name, ("Use another tool", True))
+            if call:
+                self.remember(self.activity_calls, call, (owner, action, routine))
+            self.record_activity(("tool", call or uuid4()), owner, action, "Running", when, routine)
+        else:
+            started = self.activity_calls.pop(call, None)
+            if not started:
+                return
+            owner, action, routine = started
+            result = data.get("success")
+            outcome = "Succeeded" if result is True else "Failed" if result is False else "Finished · result unknown"
+            self.record_activity(("tool", call), owner, action, outcome, when, routine)
 
     def remember(self, mapping, key, value):
         if key not in mapping and len(mapping) >= MAX_TRACKED_CALLS:
@@ -198,7 +264,7 @@ class EventView:
             else:
                 old = self.waits.pop(key, None)
                 if old:
-                    self.note_attention(old[0], old[1], "Console approval answered", when)
+                    self.note_attention(key, old[0], old[1], "Console approval", "Request closed", when)
                 return
         elif kind == "tool.execution_start" and call and data.get("toolName") == "ask_user":
             key = ("input", call)
@@ -206,20 +272,21 @@ class EventView:
             if kind == "tool.execution_complete" and call:
                 old = self.waits.pop(("input", call), None)
                 if old:
-                    self.note_attention(old[0], old[1], "Console input answered", when)
+                    self.note_attention(("input", call), old[0], old[1], "Console input", "Request closed", when)
                 self.call_owners.pop(call, None)
             return
         label = "Console approval" if key[0] == "permission" else "Console input"
         self.remember(self.waits, key, (owner, call, label))
-        self.note_attention(owner, call, f"Waiting: {label.lower()}", when)
+        self.note_attention(key, owner, call, label, "Waiting · respond in Agency", when)
 
-    def note_attention(self, owner, call, label, when):
+    def note_attention(self, key, owner, call, label, outcome, when):
         command = self.commands.get(call)
-        self.recent.append({"node": command["key"] if command else owner, "activity": label, "time": when})
+        self.record_activity(key, command["key"] if command else owner, label, outcome, when, actor=owner)
 
-    def clear_waits(self, owner):
+    def clear_waits(self, owner, when):
         for key in [key for key, wait in self.waits.items() if wait[0] == owner]:
-            del self.waits[key]
+            _, call, label = self.waits.pop(key)
+            self.note_attention(key, owner, call, label, "Turn ended · response not observed", when)
 
     def accept(self, event):
         if not isinstance(event, dict):
@@ -263,14 +330,18 @@ class EventView:
                     label = "Failed"
                 node["status"] = "Running" if kind.endswith(".started") else label
                 if label != "Started":
-                    self.clear_waits(node["key"])
+                    self.clear_waits(node["key"], when)
+                self.record_activity(("agent", node["key"]), node["key"], "Subagent",
+                                     node["status"], when)
             elif kind in {"assistant.turn_start", "assistant.turn_end", "abort"} and node["status"] not in {
                 "Completed", "Failed", "Cancelled", "Stopped",
             }:
                 node["status"] = {"assistant.turn_start": "Running", "assistant.turn_end": "Turn ended",
                                   "abort": "Stopped"}[kind]
                 if kind != "assistant.turn_start":
-                    self.clear_waits(node["key"])
+                    self.clear_waits(node["key"], when)
+                self.record_activity(("agent", node["key"]), node["key"], "Subagent",
+                                     node["status"], when)
             node["lastActivity"] = when or node["lastActivity"]
             owner = node["key"]
         else:
@@ -284,16 +355,20 @@ class EventView:
                 self.root = "Active"
             elif kind in {"assistant.turn_end", "abort"}:
                 self.root = "Turn ended" if kind == "assistant.turn_end" else "Stopped"
-                self.clear_waits(0)
+                self.clear_waits(0, when)
             elif kind in {"session.shutdown", "session.end"}:
                 self.root = "Ended"
-                self.waits.clear()
+                for owner in {wait[0] for wait in self.waits.values()}:
+                    self.clear_waits(owner, when)
                 for cmd in self.commands.values():
                     if cmd["status"] == "Started":
                         cmd["status"] = "Exit unknown"
+                        self.record_shell(cmd, when)
                 for child in self.agents.values():
                     if child["status"] == "Running":
                         child["status"] = "Outcome unknown"
+                        self.record_activity(("agent", child["key"]), child["key"], "Subagent",
+                                             "Session ended · outcome unknown", when)
         if kind.startswith("tool."):
             call = identifier(data.get("toolCallId"))
             if call and kind == "tool.execution_start":
@@ -302,11 +377,9 @@ class EventView:
                     self.remember(self.dispatch_owners, call, owner)
             self.wait_event(kind, data, owner, when)
             if not self.shell_event(kind, data, owner, when) and data.get("toolName") != "ask_user":
-                self.recent.append({"node": owner, "activity": EVENTS[kind], "time": when})
+                self.tool_activity(kind, data, owner, when)
         elif kind.startswith("permission."):
             self.wait_event(kind, data, owner, when)
-        elif agent and kind in EVENTS:
-            self.recent.append({"node": owner, "activity": EVENTS[kind], "time": when})
 
     def snapshot(self):
         owners, calls = {}, {}
@@ -323,21 +396,23 @@ class EventView:
         commands = [{**cmd, "attention": calls.get(call)} for call, cmd in self.commands.items()]
         return {"root": self.root, "rootName": self.root_name, "rootAttention": owners.get(0),
                 "sessionName": self.session_name, "nodes": nodes, "commands": commands,
-                "layoutId": self.layout_id, "recent": list(reversed(self.recent)),
+                "layoutId": self.layout_id, "recent": [
+                    {k: v for k, v in row.items() if k != "_key"} for row in reversed(self.recent)],
                 "nodeLimitReached": self.omitted, "commandLimitReached": self.commands_omitted}
 
 
 class Tail:
-    def __init__(self, path, demo=False):
+    def __init__(self, path, demo=False, shell_labels=False):
         self.path = path
         self.demo = demo
+        self.shell_labels = demo or shell_labels
         self.lock = threading.Lock()
         self.identity = None
         self.position = 0
         self.partial = b""
         self.discard = False
         self.limited = False
-        self.view = EventView()
+        self.view = EventView(shell_labels=self.shell_labels)
         self.checked = float("-inf")
         self.name_checked = float("-inf")
         self.name = None
@@ -371,7 +446,7 @@ class Tail:
                 self.partial = b""
                 self.discard = False
                 self.limited = False
-                self.view = EventView()
+                self.view = EventView(shell_labels=self.shell_labels)
             if stat.st_size - self.position > WINDOW:
                 self.position = stat.st_size - WINDOW
                 self.partial = b""
@@ -451,6 +526,8 @@ def main():
                         help=f"Local Agency session UUID; repeat for up to {MAX_SESSIONS} sessions")
     source.add_argument("--demo", action="store_true", help="Use the synthetic example")
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--shell-labels", action="store_true",
+                        help="Show recorded shell descriptions on this local viewer")
     args = parser.parse_args()
     home = Path(os.environ.get("COPILOT_HOME", Path.home() / ".copilot"))
     if args.demo:
@@ -463,7 +540,7 @@ def main():
     for index, path in enumerate(paths, 1):
         if not path.is_file():
             parser.error(f"No local event log for source {index}.")
-    canvas = Canvas([Tail(path, demo=args.demo) for path in paths])
+    canvas = Canvas([Tail(path, demo=args.demo, shell_labels=args.shell_labels) for path in paths])
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler(canvas)) as server:
         print(f"Agency Subagents Orchestra: http://127.0.0.1:{server.server_port}", flush=True)
         try:

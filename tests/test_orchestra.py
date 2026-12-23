@@ -89,6 +89,56 @@ class EventViewTests(unittest.TestCase):
         self.assertEqual(snapshot["commands"][0]["exitCode"], 7)
         self.assertNotIn("private", json.dumps(snapshot))
 
+    def test_shell_labels_are_opt_in_and_never_fall_back_to_command_text(self):
+        start = {"type": "tool.execution_start", "data": {"toolName": "powershell",
+                 "toolCallId": "test", "arguments": {
+                     "description": "  Verify\u202e\n rehearsal ", "command": "private-command"}}}
+        default, opted_in = EventView(), EventView(shell_labels=True)
+        for view in (default, opted_in):
+            view.accept(start)
+            self.assertNotIn("private-command", json.dumps(view.snapshot()))
+        self.assertNotIn("label", default.snapshot()["commands"][0])
+        self.assertEqual(opted_in.snapshot()["commands"][0]["label"], "Verify rehearsal")
+        start["data"]["toolCallId"] = "untitled"
+        del start["data"]["arguments"]["description"]
+        opted_in.accept(start)
+        self.assertNotIn("label", opted_in.snapshot()["commands"][1])
+
+    def test_activity_correlates_tool_results_to_the_original_actor(self):
+        view = EventView()
+        for owner in ("alpha", "beta"):
+            view.accept({"type": "tool.execution_start", "agentId": owner, "data": {
+                "toolName": "rg", "toolCallId": owner, "arguments": {"query": "private-query"}}})
+        for call, success in (("beta", True), ("alpha", False)):
+            view.accept({"type": "tool.execution_complete", "data": {
+                "toolCallId": call, "success": success, "result": "private-output"}})
+        rows = view.snapshot()["recent"]
+        self.assertEqual([(r["owner"], r["activity"], r["outcome"]) for r in rows],
+                         [(1, "Search file contents", "Failed"), (2, "Search file contents", "Succeeded")])
+        self.assertNotIn("private", json.dumps(rows))
+
+    def test_activity_keeps_console_requests_distinct_from_shell_outcomes(self):
+        view = EventView(shell_labels=True)
+        view.accept({"type": "tool.execution_start", "data": {
+            "toolName": "powershell", "toolCallId": "shell", "arguments": {"description": "Check inventory"}}})
+        view.accept({"type": "permission.requested", "data": {"requestId": "req", "toolCallId": "shell"}})
+        view.accept({"type": "tool.execution_complete", "data": {"toolCallId": "shell", "success": True,
+                     "result": {"structuredContent": {"shellId": "private-handle"}}}})
+        self.assertEqual([(r["activity"], r["outcome"]) for r in view.snapshot()["recent"]],
+                         [("Check inventory", "Launch returned · exit unconfirmed"),
+                          ("Console approval", "Waiting · respond in Agency")])
+        view.accept({"type": "assistant.turn_end"})
+        self.assertEqual(view.snapshot()["recent"][0]["outcome"], "Turn ended · response not observed")
+
+    def test_routine_activity_does_not_evict_an_open_console_wait(self):
+        view = EventView()
+        view.accept({"type": "tool.execution_start", "data": {"toolName": "ask_user", "toolCallId": "ask"}})
+        for i in range(60):
+            view.accept({"type": "tool.execution_start", "data": {"toolName": "view", "toolCallId": str(i)}})
+        self.assertEqual(len(view.snapshot()["recent"]), 50)
+        self.assertTrue(any(r["activity"] == "Console input" and r["outcome"].startswith("Waiting")
+                            for r in view.snapshot()["recent"]))
+
     def test_shells_ignore_unmatched_completions_and_bound_inventory(self):
         view = EventView()
         view.accept({"type": "tool.execution_complete", "data": {"toolCallId": "missing",
